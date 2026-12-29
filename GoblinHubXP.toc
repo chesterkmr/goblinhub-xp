@@ -19,6 +19,7 @@ Shared\Parts.lua
 Shared\Frames.lua
 Shared\Windows.lua
 Shared\SessionWindow.lua
+Shared\MinimapButton.lua
 Shared\Zones.lua
 Shared\Sessions.lua
 Shared\HistoryWindow.lua

@@ -3,9 +3,9 @@
 -- The window that both histories share: the best session on top, and below it every saved session of all characters,
 -- with pointing at a row, a click on it if the history has one, and deleting. Also the signs of the game beside a name,
 -- for a dungeon, a raid or a battleground, and the time in each zone in the tooltip. What is different in a history
--- stands in its own file, History.lua or XPHistory.lua, which hands it to ns.createHistory. Sessions.lua says what the
--- entries of both hold and finds the best one, and what every window with a list has comes from Windows.lua.
--- LootWindow.lua shows place, day and the other facts of a session with the same functions.
+-- stands in the file of that history, which hands it to ns.createHistory. Sessions.lua says what the entries of both
+-- hold and finds the best one, and what every window with a list has comes from Windows.lua.
+-- Whatever else shows place, day and the other facts of a session does it with the same functions.
 
 local _, ns = ...
 local sizes = ns.sizes

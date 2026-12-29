@@ -329,18 +329,20 @@ end
 
 local eventFrame = CreateFrame("Frame")
 
--- Has to follow every start and stop of the session and every opening and closing of the window.
+-- Has to follow every start and stop of the session and every opening and closing of the window. The pause sign on the
+-- button at the minimap goes with it, because behind a closed window nothing is drawn.
 local function listen()
   local isRunning, isVisible = session ~= nil and session.runningSince ~= nil, window:IsVisible()
   ns.listen(eventFrame, {
     PLAYER_XP_UPDATE = isRunning or isVisible,
-    PLAYER_LEVEL_CHANGED = isRunning or isVisible,
+    PLAYER_LEVEL_CHANGED = isVisible or session ~= nil and not isHighest(), -- also takes the sign of a pause away
     CHAT_MSG_COMBAT_XP_GAIN = isRunning,
     QUEST_TURNED_IN = isRunning,
     ZONE_CHANGED_NEW_AREA = isRunning,
     PLAYER_LEAVING_WORLD = isRunning,
     UPDATE_EXHAUSTION = isVisible,
   })
+  ns.drawMinimapButton()
 end
 
 local function takeReading()
@@ -561,7 +563,8 @@ end
 ns.toggleXP = ns.connectWindow(window, measureAndDraw, writeDetails)
 window:HookScript("OnHide", listen)
 
--- For the line in the chat after a login and the entry at the minimap. Core.lua says what the fields hold.
+-- For the line in the chat after a login, and for the button and the entry at the minimap. Core.lua says what the
+-- fields hold.
 function ns.getXPStatus()
   local status = {
     isOpen = window:IsShown(), hasSession = session ~= nil, isPaused = isPaused(), isHighest = isHighest(),
@@ -581,6 +584,7 @@ ns.main = {
   word = "XP tracker", title = TITLE, toggle = ns.toggleXP, getStatus = ns.getXPStatus,
   isShown = function() return window:IsShown() end,
 }
+ns.createMinimapButton("Interface\\Icons\\XP_Icon", 138) -- to the right of where the gold tracker has its button
 
 -- The saved session
 

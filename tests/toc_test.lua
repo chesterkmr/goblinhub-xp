@@ -141,10 +141,10 @@ for imageName, fileName in pairs(neededImages) do
   if not images[imageName] then fail("images/", imageName, ": missing, but named in ", fileName) end
 end
 
--- What runs in every frame. There are two, both for gathering, one for the radar and one for the arrow to the beam, and
--- each runs only while its own thing is there. A third one has to be worth it, because it costs time in every frame of
--- the game.
-local MAY_UPDATE = { ["Radar.lua"] = 1, ["Arrow.lua"] = 1 }
+-- What runs in every frame. There are three in all our addons: for the radar, for the arrow to the beam, and for
+-- dragging the button at the minimap. Each runs only while its own thing is there. A fourth one has to be worth it,
+-- because it costs time in every frame of the game.
+local MAY_UPDATE = { ["Radar.lua"] = 1, ["Arrow.lua"] = 1, ["Shared/MinimapButton.lua"] = 1 }
 for fileName, text in pairs(code) do
   local _, count = text:gsub('Script%("OnUpdate"', "")
   local expected = MAY_UPDATE[fileName] or 0

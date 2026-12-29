@@ -44,7 +44,8 @@ local BLACK = { r = 0, g = 0, b = 0 }
 
 local PAUSE, RESUME = "Pause", "Resume"
 local GOES_ON, KEPT = "Your session keeps running.", "Your session is kept." -- while the player points at the X
-local REOPEN = "Reopen this window with the gear on the price row."
+local REOPEN_WITH_BUTTON = "Reopen this window with its button at the minimap."
+local REOPEN_FROM_LIST = "Reopen this window from the game's addon list at the minimap." -- while that button is off
 local PLAY_ART, PAUSE_ART = "Interface\\Buttons\\UI-SpellbookIcon-NextPage-", "Interface\\TimeManager\\PauseButton"
 local PAUSE_PRESSED = 0.6 -- brightness, because the game has no picture of it pressed
 local SECONDS_BEFORE_CHAT = 3 -- after a login or a saved session, as the game waits before a line of its own
@@ -323,7 +324,7 @@ function ns.drawSession(window, session, onTick, startsNew, playHint)
   window.clock:SetPoint(point, window.clockBox, point, 0, 0)
 
   setTicker(window, isRunning and onTick)
-  ns.drawOptions() -- from OptionsPage.lua. This drawing may have found out that TradeSkillMaster has its prices by now.
+  ns.drawOptions() -- from OptionsPage.lua. A note on a page may go by what this drawing has found out.
   return isPaused
 end
 
@@ -413,12 +414,13 @@ function ns.connectWindow(window, measureAndDraw, writeDetails)
     GameTooltip_SetTitle(GameTooltip, HERO_TALENTS_EXPAND)
   end)
   ns.addTooltip(window.closeButton, "ANCHOR_RIGHT", function()
+    local reopen = ns.isMinimapButtonOn() and REOPEN_WITH_BUTTON or REOPEN_FROM_LIST -- the button loads later
     if not window.session then
-      GameTooltip_SetTitle(GameTooltip, REOPEN)
+      GameTooltip_SetTitle(GameTooltip, reopen)
       return
     end
     GameTooltip_SetTitle(GameTooltip, window.session.runningSince and GOES_ON or KEPT)
-    GameTooltip_AddNormalLine(GameTooltip, REOPEN)
+    GameTooltip_AddNormalLine(GameTooltip, reopen)
   end)
 
   -- The owner is the window, not ns: an owner has one callback per event, and every window needs this one.

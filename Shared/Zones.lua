@@ -1,9 +1,8 @@
 -- This file is the same in all GoblinHub addons that have it.
 --
 -- Tells where the character is: the name, and whether it is an open zone, a dungeon, a raid or a battleground.
--- The only file that asks the game for this. It draws nothing, keeps nothing and listens to nothing: Tracker.lua and
--- XP.lua know when to ask, and can have themselves called once more a moment later. Sessions.lua counts the time in
--- each zone and says which one ends a session.
+-- The only file that asks the game for this. It draws nothing, keeps nothing and listens to nothing: whoever needs the
+-- zone knows when to ask, and can be called once more a moment later.
 
 local _, ns = ...
 

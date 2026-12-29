@@ -98,7 +98,9 @@ local function newGame(saved, arrival, texts)
   local gold = { r = 1, g = 0.8, b = 0 }
   local tooltipGlobals, tooltip = standIns.newTooltip(gold)
   local slashCommands, specialFrames = {}, {}
+  local mouse = {} -- its place on the screen while the button at the minimap is dragged
   local globals = {
+    GetCursorPosition = function() return mouse.x, mouse.y end, IsMouseButtonDown = function() return true end,
     ipairs = ipairs, pairs = pairs, next = next, type = standIns.getType, tonumber = tonumber, table = table,
     math = math, issecretvalue = standIns.isHidden,
     CreateFrame = createFrame, UIParent = uiParent, UISpecialFrames = specialFrames, SlashCmdList = slashCommands,
@@ -138,6 +140,7 @@ local function newGame(saved, arrival, texts)
   -- Loading. The saved tables are there only when the files have run, and nothing may ask for them before.
 
   local writable = standIns.newWritable(toc)
+  standIns.addMinimap(game, globals, writable, created, uiParent)
   local environment = strict("_G", globals, writable)
   globals._G = environment
   local ns = {}
@@ -218,6 +221,14 @@ local function newGame(saved, arrival, texts)
     end
     error("there is no button " .. word)
   end
+  -- In the middle of a drag of the button at the minimap: the mouse goes toward this angle.
+  function game.dragMinimapButton(angle)
+    mouse.x = game.map.x + math.cos(math.rad(angle)) * 300
+    mouse.y = game.map.y + math.sin(math.rad(angle)) * 300
+    for _, object in ipairs(created) do
+      if object.scripts.OnUpdate and object:IsVisible() then object.scripts.OnUpdate(object, 0.016) end
+    end
+  end
   function game.drag(window, left, top)
     window.scripts.OnDragStart(window, "LeftButton")
     window.points = { TOPLEFT = { relativeTo = uiParent, relativePoint = "BOTTOMLEFT", x = left, y = top } }
@@ -296,12 +307,32 @@ local function newGame(saved, arrival, texts)
   function game.half(label)
     return partOf(label, "half", function(object) return object.takesMouse and not object.template end)
   end
+  function game.box(label)
+    return partOf(label, "box", function(object) return object.template == "SettingsCheckboxTemplate" end)
+  end
+  function game.note(label)
+    return partOf(label, "note", function(object) return object.font == "GameFontHighlightSmall" end).text
+  end
   function game.button(word)
     return find("button " .. word, function(object)
       return object.template == "UIPanelButtonTemplate" and object.text == word and isIn(object, page)
     end)
   end
   function game.pressPage(word) clickButton(game.button(word), word) end
+
+  -- The switch for the button at the minimap, and the button itself: "on" or "off". Stops if the two differ, if the
+  -- switch is gray, or if there is a note beside it.
+  function game.readMinimap()
+    local box = game.box("Minimap button")
+    assert(not box.isDisabled and game.note("Minimap button") == "", "the switch for the button is gray or has a note")
+    expectEqual("the switch and the button", box.isChecked, game.GoblinHubXPMinimapButton:IsShown())
+    return box.isChecked and "on" or "off"
+  end
+  -- Where the button stands on the rim, in degrees, 0 is right and 90 up
+  function game.minimapAngle()
+    local point = game.GoblinHubXPMinimapButton.points.CENTER
+    return ("%.1f"):format(math.deg(math.atan2(point.y, point.x)) % 360)
+  end
 
   -- What the page shows, also what it showed last when it is closed
   function game.read()
@@ -378,11 +409,10 @@ do
         expectEqual("the line of the page", game.measure(object), "17.5 50 630 1")
       end
       assert(object.font ~= "GameFontHighlightLarge", "a heading on a page that has only one part")
-      assert(object.template ~= "SettingsCheckboxTemplate", "a switch on a page that has none")
     end
   end
 
-  for label, top in pairs({ ["Text Size"] = 62, ["Window positions"] = 159 }) do
+  for label, top in pairs({ ["Text Size"] = 62, ["Window positions"] = 159, ["Minimap button"] = 194 }) do
     local text, half = game.label(label), game.half(label)
     expectEqual("font of " .. label, text.font, "GameFontNormal")
     expectEqual("place of " .. label, game.measure(text), ("47 %g 195.5 12"):format(top + 7))
@@ -398,6 +428,8 @@ do
   expectEqual("arrow back of Text Size", game.measure(list.DecrementButton), "250 59.5 26 25")
   expectEqual("arrow forward of Text Size", game.measure(list.IncrementButton), "505 59.5 26 25")
   expectEqual("Reset Position", game.measure(game.button("Reset Position")), "287.5 161 200 22")
+  expectEqual("box of the button at the minimap", game.measure(game.box("Minimap button")), "247.5 192.5 30 29")
+  expectEqual("the switch at first", game.readMinimap(), "on")
 
   expectEqual("font of the preview", game.label("Preview").font, "GameFontNormalSmall")
   expectEqual("label of the preview", game.measure(game.label("Preview")), "62 118.5 180.5 10")
@@ -407,7 +439,7 @@ do
 
   -- "In sight": the page is 601 high.
   local _, lowest = game.measureAll()
-  expectEqual("the lowest edge", lowest, 159 + 26)
+  expectEqual("the lowest edge", lowest, 192.5 + 29) -- of the box, which is higher than its row
 end
 
 -- What is saved and what the page shows for it
@@ -493,16 +525,20 @@ local EXPLANATIONS = {
   ["Text Size"] = "Sets the text size in the XP tracker and its history. "
     .. '"Same as the game" uses the game\'s Text Scale setting under Accessibility.',
   ["Window positions"] = NOTHING_MOVED,
+  ["Minimap button"] = "Puts a button for the XP tracker on the edge of your minimap. You can drag it along the edge."
+    .. "\n\nIf this is off, you still find the tracker in the game's addon list at the minimap.",
 }
 for label, explanation in pairs(EXPLANATIONS) do
-  expectEqual("a click on the label " .. label, openPage().half(label).scripts.OnMouseUp, nil)
+  local isSwitch = label == "Minimap button"
+  expectEqual("a click on the label " .. label, openPage().half(label).scripts.OnMouseUp ~= nil, isSwitch)
   for _, way in ipairs({ "leaving", "closing the options", "choosing another page" }) do
     local game = openPage()
     local half = game.half(label)
-    local control = label == "Text Size" and game.list(label).Dropdown or game.button("Reset Position")
+    local control = isSwitch and game.box(label) or label == "Text Size" and game.list(label).Dropdown
+      or game.button("Reset Position")
     for name, part in pairs({ ["the label"] = half, ["the control"] = control }) do
       local at = ("%s, %s, %s"):format(label, name, way)
-      local strip = half.parent.strip
+      local strip = rawget(part, "HoverBackground") or half.parent.strip -- the box has one of its own
       game.options.show()
       expectEqual("strip before, " .. at, strip:IsVisible(), false)
       game.pointAt(part)
@@ -527,9 +563,11 @@ end
 -- None of these tooltips is cut off or pushed over its own row. It stands on the upper edge of its row, and the
 -- page begins 98 below the upper edge of the screen. Heights of a tooltip of the game: 10 above and below, 14 for the
 -- title, 2 below it, and 12 for a line. The game breaks the lines, here at 230 wide, less than it takes.
-for label, top in pairs({ ["Text Size"] = 62, ["Window positions"] = 159 }) do
-  local lines, width = 1, 0
-  for word in (label == "Window positions" and MOVES or EXPLANATIONS[label]):gmatch("%S+") do
+for label, top in pairs({ ["Text Size"] = 62, ["Window positions"] = 159, ["Minimap button"] = 194 }) do
+  local explanation = label == "Window positions" and MOVES or EXPLANATIONS[label]
+  local _, breaks = explanation:gsub("\n", "")
+  local lines, width = 1 + breaks, 0
+  for word in explanation:gmatch("%S+") do
     if width > 0 and width + (1 + #word) * 12 * LETTER_WIDTH > 230 then lines, width = lines + 1, 0 end
     width = width + (1 + #word) * 12 * LETTER_WIDTH
   end
@@ -727,6 +765,64 @@ for _, dragged in ipairs(WINDOWS) do
   assert(readAt(game, "number") ~= "", "no tooltip after a window was closed in the middle of a drag")
 end
 
+-- "The switch for the button"
+
+do -- "Off and on", with the box and with its label
+  local game = openPage({ account = { minimapAngle = 33 } })
+  expectEqual("the button at the minimap at first", game.readMinimap(), "on")
+  for name, click in pairs({
+    ["the box"] = function() game.box("Minimap button"):Click() end,
+    ["the label"] = function()
+      local half = game.half("Minimap button")
+      half.scripts.OnMouseUp(half, "LeftButton")
+    end,
+  }) do
+    game.takeSounds()
+    click()
+    expectEqual("switched off by " .. name, game.readMinimap(), "off")
+    expectEqual("saved, switched off by " .. name, game.account().minimapButton, false)
+    expectEqual("sound, switched off by " .. name, game.takeSounds(), "off")
+    click()
+    expectEqual("switched on by " .. name, game.readMinimap(), "on")
+    expectEqual("saved, switched on by " .. name, game.account().minimapButton, nil)
+    expectEqual("sound, switched on by " .. name, game.takeSounds(), "on")
+    expectEqual("its place, switched off and on by " .. name, game.minimapAngle(), "33.0")
+  end
+
+  -- For all characters, and after a login and a reload
+  game.box("Minimap button"):Click()
+  local account = game.leave().account
+  for _, arrival in ipairs({ "login", "reload" }) do
+    local other = newGame({ account = account }, arrival)
+    expectEqual("the button of another character after a " .. arrival, other.GoblinHubXPMinimapButton:IsVisible(),
+      false)
+    other.options.show()
+    expectEqual("the switch of another character after a " .. arrival, other.readMinimap(), "off")
+    other.box("Minimap button"):Click()
+    expectEqual("the place for another character after a " .. arrival, other.minimapAngle(), "33.0")
+  end
+end
+for _, damaged in ipairs({ true, 0, "off", {} }) do
+  local game = openPage({ account = { minimapButton = damaged } })
+  expectEqual("the switch with " .. tostring(damaged), game.readMinimap(), "on")
+end
+
+do -- in a fight, and without a window that was moved
+  local game = openPage()
+  game.options.isInFight = true
+  game.box("Minimap button"):Click()
+  expectEqual("switched off in a fight", game.readMinimap(), "off")
+  game.box("Minimap button"):Click()
+  local button = game.GoblinHubXPMinimapButton
+  button.scripts.OnMouseDown(button, "LeftButton")
+  button.scripts.OnDragStart(button, "LeftButton")
+  game.dragMinimapButton(200)
+  button.scripts.OnDragStop(button)
+  expectEqual("dragged", game.minimapAngle(), "200.0")
+  game.pointAt(game.half("Window positions"))
+  expectEqual("Reset Position after the button was dragged", game.button("Reset Position").isDisabled, true)
+end
+
 -- The questions
 
 local RESET_TEXT = "Reset the window positions?\n\nThe XP tracker and its history go back to their default positions."
@@ -737,12 +833,13 @@ local QUESTIONS = {
   Defaults = { "GOBLINHUBXP_DEFAULTS", DEFAULTS_TEXT },
 }
 
--- A player who has changed everything: the Text Size and the place of the tracker, with a session and a history
+-- A player who has changed everything: the Text Size, the place of the tracker, and the button at the minimap, which
+-- was dragged and is off, with a session and a history
 -- isOpen: whether the tracker is open
 local function openChanged(isOpen)
   local game = openPage({
     account = {
-      textSize = "gigantic",
+      textSize = "gigantic", minimapButton = false, minimapAngle = 33,
       history = { {
         startedAt = 1797854400, zone = "Westfall", character = "Berta", seconds = 3600, kills = 5000, quests = 1000,
         other = 0, startLevel = 14, level = 15,
@@ -858,6 +955,10 @@ for name, act in pairs({
     expectEqual("questions, " .. at, game.boxes.GOBLINHUBXP_DEFAULTS.count, name == "Confirmed" and 1 or 0)
     expectEqual("sounds, " .. at, game.takeSounds(), "")
     expectEqual("textSize after " .. at, account.textSize, nil)
+    expectEqual("minimapButton after " .. at, account.minimapButton, nil)
+    expectEqual("minimapAngle after " .. at, account.minimapAngle, 33)
+    expectEqual("the button at the minimap after " .. at, game.GoblinHubXPMinimapButton:IsVisible(), true)
+    expectEqual("its place after " .. at, game.minimapAngle(), "33.0")
     local left = listKept()
     for field, value in pairs(kept) do
       assert(left[field] == value, field .. " is another table after " .. at)
@@ -867,6 +968,7 @@ for name, act in pairs({
     expectEqual("places after " .. at, game.places(), places)
     game.options.show()
     expectEqual("the page after " .. at, game.read(), "Same as the game >, can be reset")
+    expectEqual("the switch after " .. at, game.readMinimap(), "on")
     if not isOpen then game.type("") end -- which measures it anew
     expectEqual("the texts after " .. at, game.textHeights(), "12 12")
   end
@@ -907,8 +1009,9 @@ do -- "All Settings" when nothing was ever chosen, and the page was never shown
   expectEqual("places after nothing to reset", game.places(), places)
 end
 
-do -- Reset Position, confirmed, with both windows dragged and open
-  local game = openPage({ character = { session = newSession(), window = { isOpen = true } } })
+do -- Reset Position, confirmed, with both windows dragged and open. The button at the minimap stays as it is.
+  local game = openPage({ account = { minimapButton = false, minimapAngle = 33 },
+    character = { session = newSession(), window = { isOpen = true } } })
   game.press("History")
   local first = game.places()
   for index, name in ipairs(WINDOWS) do game.drag(game[name], 100 * index, 760 - 50 * index) end
@@ -919,6 +1022,8 @@ do -- Reset Position, confirmed, with both windows dragged and open
   expectEqual("the question after its Reset", readQuestions(game), "")
   expectEqual("the places after the reset", game.places(), first)
   expectEqual("the page after the reset", game.read(), "< Medium >, gray")
+  expectEqual("the switch after the reset", game.readMinimap(), "off")
+  expectEqual("saved place of the button after the reset", game.account().minimapAngle, 33)
 end
 
 -- The ways to the page

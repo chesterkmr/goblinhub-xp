@@ -1,6 +1,6 @@
--- The page of the addon in the game's options: the Text Size with its preview, Window positions, and what the questions
--- of Reset Position and of Defaults say. How a page is made, and what every row looks like, is in OptionsPage.lua. What
--- the settings do is in Core.lua and Windows.lua.
+-- The page of the addon in the game's options: the Text Size with its preview, Window positions, the switch for the
+-- button at the minimap, and what the questions of Reset Position and of Defaults say. How a page is made, and what
+-- every row looks like, is in OptionsPage.lua. What the settings do is in Core.lua, Windows.lua and MinimapButton.lua.
 
 local _, ns = ...
 
@@ -26,12 +26,17 @@ local page = ns.createPage(ns.addon.title, "GOBLINHUBXP_DEFAULTS",
   function()
     GoblinHubXPDB.textSize = nil
     ns.applyTextSize()
+    ns.switchMinimapButton(true) -- its place stays
   end)
 
 ns.addTextSize(page, "the XP tracker and its history", addSample)
 ns.addPlaces(page, ns.hasMovedWindow, ns.resetPlaces,
   "Moves this character's windows back to their default positions.",
   "The XP tracker and its history go back to their default positions.")
+ns.addSwitch(page, "Minimap button",
+  "Puts a button for the XP tracker on the edge of your minimap. You can drag it along the edge.\n\n"
+    .. "If this is off, you still find the tracker in the game's addon list at the minimap.",
+  ns.isMinimapButtonOn, ns.switchMinimapButton)
 
 page:HookScript("OnShow", ns.drawOptions)
 

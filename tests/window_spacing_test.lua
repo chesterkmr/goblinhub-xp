@@ -119,6 +119,7 @@ local function newGame(language, isPlain)
   end
 
   local writable = standIns.newWritable(toc)
+  standIns.addMinimap(game, globals, writable, created, uiParent)
   local environment = strict("_G", globals, writable)
   globals._G = environment
   local ns = {}

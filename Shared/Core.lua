@@ -7,8 +7,8 @@
 --   word: what it is called, such as "gold tracker"
 --   toggle(): opens or closes it
 --   isShown(): whether it is open
---   title, getStatus(): only of a tracker, the title of its window and what the entry tells about its session, see
---     writeStatus
+--   title, getStatus(): only of a tracker, the title of its window and what the tooltip of ns.writeMain tells about its
+--     session, see writeStatus
 
 local addonName, ns = ...
 
@@ -77,6 +77,7 @@ end
 -- command does without a word. The game calls the three functions that the TOC names.
 -- Its line of the list serves other menus too, so it gets no field and no script of ours, which rules out
 -- ns.addTooltip.
+-- A button of ours at the minimap has the same tooltip.
 do -- so that the names in here are not in the way of the rest of the file
   -- Writes what a tracker has to say into the tooltip.
   -- status: { isOpen, hasSession, isPaused, isHighest }, with a session also number, seconds and notes. isHighest:
@@ -101,6 +102,23 @@ do -- so that the names in here are not in the way of the rest of the file
     end
   end
 
+  -- Writes what the addon has to say at the minimap into the tooltip: its name, the session if it has any, and what the
+  -- mouse can do there. isButton: whether it is for a button, which can be dragged, and not for the entry in the list
+  function ns.writeMain(isButton)
+    local main, click = ns.main, "<Click for the %s>"
+    GameTooltip_SetTitle(GameTooltip, ns.addon.title)
+    if main.getStatus then
+      writeStatus(main.title, main.getStatus())
+      click = main.isShown() and "<Click to hide the %s>" or "<Click to show the %s>"
+    end
+    GameTooltip_AddBlankLineToTooltip(GameTooltip)
+    GameTooltip_AddInstructionLine(GameTooltip, click:format(main.word))
+    GameTooltip_AddInstructionLine(GameTooltip, "<Right-click for the options>")
+    if isButton then
+      GameTooltip_AddInstructionLine(GameTooltip, "<Drag to move this button>")
+    end
+  end
+
   local pointedLine -- the line of the list under the mouse
 
   local function leaveLine()
@@ -111,18 +129,11 @@ do -- so that the names in here are not in the way of the rest of the file
   end
 
   function GoblinHubXPMinimapEnter(_, line)
-    local main = ns.main
     pointedLine = line
     -- To the side with more room. On the other one the client may push the tooltip back over the list.
     local isOnLeft = ns.measureFrame(line).right < UIParent:GetWidth() / 2
     GameTooltip:SetOwner(line, isOnLeft and "ANCHOR_RIGHT" or "ANCHOR_LEFT")
-    GameTooltip_SetTitle(GameTooltip, ns.addon.title)
-    if main.getStatus then
-      writeStatus(main.title, main.getStatus())
-    end
-    GameTooltip_AddBlankLineToTooltip(GameTooltip)
-    GameTooltip_AddInstructionLine(GameTooltip, ("<Click for the %s>"):format(main.word))
-    GameTooltip_AddInstructionLine(GameTooltip, "<Right-click for the options>")
+    ns.writeMain()
     GameTooltip:Show()
   end
 

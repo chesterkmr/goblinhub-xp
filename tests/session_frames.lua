@@ -1,9 +1,9 @@
 -- This file is the same in all GoblinHub addons that have it.
 --
 -- What more the tests of a session tracker and of its history need, added to the stand-ins of own_frames.lua: the small
--- form of a tracker, the windows with a list and the mouse on their rows, the names of zones with their signs, and the
--- way of the character from zone to zone and through the doors of dungeons. Also the place for the client's texts that
--- a tracker reads messages by.
+-- form of a tracker, the minimap for the button on its rim, the windows with a list and the mouse on their rows, the
+-- names of zones with their signs, and the way of the character from zone to zone and through the doors of dungeons.
+-- Also the place for the client's texts that a tracker reads messages by.
 -- Not a test of its own.
 
 local standIns = ...
@@ -69,6 +69,61 @@ function standIns.measureSmall(window, edgesOf)
       ("%g %g %g %g"):format(left - window:GetLeft(), window:GetTop() - top, right - left, top - bottom))
   end
   return table.concat(places, ", ")
+end
+
+-- The minimap, for the globals of a test. Its size is that of the client: Blizzard_Minimap/Mainline/Minimap.xml:56-62,
+-- build 71619. It stands in the upper right corner of the screen. It tells only its size, its place and that it is
+-- there, so whatever else the addon asks it for, calls on it or writes into it stops the test.
+-- Not seen in the game: that its size and its middle can be hidden, or its middle missing, as the client's docs allow
+-- it, SimpleScriptRegionAPIDocumentation.lua:145-159, 323-338. And that OnSizeChanged comes with each new size.
+-- game: gets minimap, the map itself, and map, which a test can change: x and y, its middle in units of the screen,
+--   width, scale, hides, "width", "middle" or "both" for what it hides, and isMissing, true if it tells no place at
+--   all. With its middle it also hides its edges. Also sizeMap(width, isSilent), which tells of the new size unless
+--   isSilent is true.
+-- writable: from newWritable. It gets GetMinimapShape, which is missing without an addon that changes the shape.
+-- created: from newFrames
+function standIns.addMinimap(game, globals, writable, created, uiParent)
+  local map = { x = uiParent.width - 125, y = uiParent.height - 145, width = 198, scale = 1 }
+  local function hides(what) return map.hides == what or map.hides == "both" end
+  local function getEdge(middle, side) -- in units of its own scale
+    return function()
+      if map.isMissing then return end
+      return hides("middle") and standIns.HIDDEN_NUMBER or map[middle] / map.scale + side * map.width / 2
+    end
+  end
+  local getX, getY = getEdge("x", 0), getEdge("y", 0)
+  local minimap = standIns.strict("Minimap", {
+    GetWidth = function() return hides("width") and standIns.HIDDEN_NUMBER or map.width end,
+    GetCenter = function()
+      if not map.isMissing then return getX(), getY() end
+    end,
+    GetLeft = getEdge("x", -1), GetRight = getEdge("x", 1), GetTop = getEdge("y", 1), GetBottom = getEdge("y", -1),
+    GetEffectiveScale = function() return map.scale end, GetFrameLevel = function() return 1 end,
+    IsVisible = function() return uiParent:IsVisible() end,
+  })
+  game.minimap, game.map, globals.Minimap, writable.GetMinimapShape = minimap, map, minimap, true
+  function game.sizeMap(width, isSilent)
+    map.width = width
+    for index = 1, isSilent and 0 or #created do
+      local frame = created[index]
+      if frame.covers == minimap and frame.scripts.OnSizeChanged then
+        frame.scripts.OnSizeChanged(frame, width, width)
+      end
+    end
+  end
+end
+
+-- Whether the button on the rim has its pause sign: a black disc of 12 and two white bars on it, all three or none.
+-- created: from newFrames
+function standIns.hasPauseSign(game, created)
+  local shown = {}
+  for _, object in ipairs(created) do
+    if object.parent == game.GoblinHubXPMinimapButton and (object.width == 12 or object.color == "1 1 1") then
+      table.insert(shown, object:IsVisible())
+    end
+  end
+  assert(#shown == 3 and shown[1] == shown[2] and shown[2] == shown[3], "the parts of the pause sign")
+  return shown[1]
 end
 
 -- Opens a window that stands where the XP window will, with nothing in it.
@@ -325,7 +380,8 @@ function standIns.addTravel(game, created)
   function game.zoneEvents()
     local events = {}
     for _, frame in ipairs(created) do
-      local isOfLeftovers = frame.events.QUEST_PROGRESS -- Leftovers.lua hears of loading screens all the time
+      -- Who looks for items that quests have left hears of loading screens all the time.
+      local isOfLeftovers = frame.events.QUEST_PROGRESS
       for _, event in ipairs({ "PLAYER_LEAVING_WORLD", "ZONE_CHANGED_NEW_AREA" }) do
         if frame.events[event] and not isOfLeftovers then table.insert(events, event) end
       end

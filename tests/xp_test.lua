@@ -1,9 +1,9 @@
 -- Run from the repo root: luajit tests/xp_test.lua
 -- Loads the files of GoblinHubXP.toc with stand-ins for the bags and the game's functions, gives the character XP,
 -- plays logging in and out, the clock, the way through several zones, the mouse and the Text Size, and looks at what
--- the XP window shows, what it saves and where it stands. Also at the lines in the chat, at the entry in the game's
--- addon list at the minimap, and at Reset Position. What the TOC lets the game save is copied from one login to the
--- next. The stand-ins stop the test at any global name they do not have.
+-- the XP window shows, what it saves and where it stands. Also at the lines in the chat, at the button at the minimap
+-- with its pause sign, at the entry in the game's addon list there, and at Reset Position. What the TOC lets the game
+-- save is copied from one login to the next. The stand-ins stop the test at any global name they do not have.
 
 local standIns = dofile("tests/own_frames.lua")
 standIns.add("session_frames", "xp_frames")
@@ -32,9 +32,11 @@ local NOTHING = "-- | -- | -- | 0 | -- | -- | -- | --"
 local NO_SESSION = " |  | Start | no Reset" -- as game.words() says it
 
 -- As game.listens() says it. The first: a session runs and the window is closed. The second: the window is open and no
--- session runs. With both, UPDATE_EXHAUSTION joins the first.
+-- session runs. With both, UPDATE_EXHAUSTION joins the first. The third: a session is paused and the window is closed.
+-- At the highest level the button at the minimap has no pause sign.
 local RUNNING_EVENTS = "CHAT_MSG_COMBAT_XP_GAIN PLAYER_LEVEL_CHANGED PLAYER_XP_UPDATE QUEST_TURNED_IN"
 local VISIBLE_EVENTS = "PLAYER_LEVEL_CHANGED PLAYER_XP_UPDATE UPDATE_EXHAUSTION"
+local PAUSED_EVENTS = "PLAYER_LEVEL_CHANGED"
 
 local KILL = "Young Wolf dies, you gain 50 experience."
 
@@ -201,6 +203,7 @@ local function newGame(saved, arrival, fields, texts)
   -- Loading. The saved tables are there only when the files have run, and nothing may ask for them before.
 
   local writable = standIns.newWritable(toc)
+  standIns.addMinimap(game, globals, writable, created, uiParent)
   local environment = strict("_G", globals, writable)
   globals._G = environment
   local ns = {}
@@ -366,9 +369,11 @@ local function newGame(saved, arrival, fields, texts)
   end
   function game.pointAway() window.resetButton.scripts.OnLeave(window.resetButton, true) end
   local moveMouse = standIns.newMouse()
-  -- part: "window", "X", "play" or, as standIns.clickArrow has it, the word of the arrow. Nothing: away from all.
+  local minimapButton = game.GoblinHubXPMinimapButton
+  -- part: "window", "X", "play", "minimap" for the button there or, as standIns.clickArrow has it, the word of the
+  -- arrow. Nothing: away from all.
   function game.pointAt(part)
-    local parts = { window = window, X = window.closeButton, play = window.playButton }
+    local parts = { window = window, X = window.closeButton, play = window.playButton, minimap = minimapButton }
     moveMouse(part and (parts[part] or window.sizeButton[part .. "Button"]))
   end
   game.takeTooltip, game.updateTooltip = tooltip.take, tooltip.update
@@ -378,6 +383,15 @@ local function newGame(saved, arrival, fields, texts)
   -- Where the player sees it: its left, right, upper and lower edge on the screen
   function game.seeTooltip() return tooltip.see(edgesOf, uiParent) end
   function game.type(text) slashCommands.GOBLINHUBXP(text) end
+
+  function game.clickMinimapButton(mouseButton)
+    assert(minimapButton:IsVisible(), "there is no button at the minimap")
+    minimapButton.scripts.OnMouseDown(minimapButton, mouseButton)
+    minimapButton.scripts.OnMouseUp(minimapButton, mouseButton)
+    minimapButton.scripts.OnClick(minimapButton, mouseButton, false)
+  end
+  game.switchMinimapButton = ns.switchMinimapButton -- as the box on the options page does it
+  function game.hasPauseSign() return standIns.hasPauseSign(game, created) end
 
   -- The entry in the game's list at the minimap. Its functions get what the game gives them:
   -- Blizzard_Minimap/Mainline/AddonCompartment.lua:110-146. The line of the list stops the test when the addon sets a
@@ -935,7 +949,7 @@ end
 do
   local game = resume()
   game.close()
-  expectEqual("listens to while closed and paused", game.listens(), "")
+  expectEqual("listens to while closed and paused", game.listens(), PAUSED_EVENTS)
   game.gain(200)
   game.type("")
   expect("earned while closed and paused", game, "6,000 | 01:00:00 | 3 Min | 0 | 4,000 | 1,500 | 500 | 6,000", nil,
@@ -1619,16 +1633,26 @@ end
 
 -- The entry at the minimap
 
--- text: the lines about the session, of which the first one begins behind the name
-local function entryOf(text)
-  return ("ANCHOR_LEFT GoblinHub XP\n\nXP per Hour: %s\n\n<Click for the XP tracker> (green)\n"
-    .. "<Right-click for the options> (green)"):format(text)
+-- text: the lines about the session, of which the first one begins behind the name. isOpen: whether the window is open
+local function entryOf(text, isOpen)
+  return ("ANCHOR_LEFT GoblinHub XP\n\nXP per Hour: %s\n\n<Click to %s the XP tracker> (green)\n"
+    .. "<Right-click for the options> (green)"):format(text, isOpen and "hide" or "show")
 end
+-- The button on the rim of the map says the same and one line more. The map is in the upper right corner of the screen,
+-- so the tooltip hangs on its left. At 138 degrees the upper edge of the button is 104 * sin(138) + 15.5 above the
+-- middle of the map, which makes it 13.9104 below the upper edge of that.
+local BESIDE_MAP = "TOPRIGHT at TOPLEFT -24.5 -13.9104 "
 local function expectEntry(name, game, text)
+  local entry = entryOf(text, game.isOpen())
   game.pointAtEntry()
-  expectEqual("the entry, " .. name, game.tooltip(), entryOf(text))
+  expectEqual("the entry, " .. name, game.tooltip(), entry)
   game.leaveEntry()
   expectEqual("the entry after leaving, " .. name, game.tooltip(), "")
+  game.pointAt("minimap")
+  expectEqual("the button at the minimap, " .. name, game.tooltip(),
+    entry:gsub("^ANCHOR_LEFT ", BESIDE_MAP) .. "\n<Drag to move this button> (green)")
+  game.pointAt()
+  expectEqual("the button after leaving, " .. name, game.tooltip(), "")
 end
 
 -- Every state, right after a login or a reload, with each way in which the window can have been left. Nothing depends
@@ -1740,7 +1764,7 @@ end
 -- A click does what the command does. So with every mouse button but the right one, or if the game names none. That one
 -- opens the options page and nothing else.
 do
-  local entry = entryOf("6,000 (gold)\nPaused: 1 Hr (white)")
+  local TEXT = "6,000 (gold)\nPaused: 1 Hr (white)"
   local function describe(game)
     local states = { table.concat(game.sounds, " ") }
     for _, frameName in ipairs({ "GoblinHubXPTracker", "GoblinHubXPHistory" }) do
@@ -1761,7 +1785,7 @@ do
       local game, other = newGame(saved, "login", { xp = 500 }), newGame(saved, "login", { xp = 500 })
       for _, isOpen in ipairs({ true, false, true }) do
         game.pointAtEntry()
-        expectEqual("tooltip before a " .. name, game.tooltip(), entry)
+        expectEqual("tooltip before a " .. name, game.tooltip(), entryOf(TEXT, game.isOpen()))
         game.clickEntry(mouseButton or nil)
         expectEqual("tooltip after a " .. name, game.tooltip(), "")
         game.leaveEntry()
@@ -1780,6 +1804,123 @@ do
       expectSameTable(name .. ", saved", other.leave(), game.leave())
     end
   end
+end
+
+-- "Clicks on the button" at the minimap, "Show and hide": a click does what the command does, so a small window opens
+-- small and in its place. A right-click opens the options page and nothing else. "In a fight": then only a line comes
+-- into the chat for it, and the left click works.
+for _, isInFight in ipairs({ false, true }) do
+  for _, isSmall in ipairs({ true, false }) do
+    local at = (isSmall and ", small" or ", large") .. (isInFight and ", in a fight" or "")
+    local saved = pausedCharacter(false)
+    saved.character.window.isSmall = isSmall
+    local game, other = newGame(saved, "login", { xp = 500 }), newGame(saved, "login", { xp = 500 })
+    game.options.isInFight = isInFight
+    for _, isOpen in ipairs({ true, false, true }) do
+      game.clickMinimapButton("LeftButton")
+      other.type("")
+      expectEqual("open after a click at the minimap" .. at, game.isOpen(), isOpen)
+      expectEqual("the window after a click at the minimap" .. at, game.savedWindow(), other.savedWindow())
+      expectEqual("its size after a click at the minimap" .. at, game.size(), other.size())
+      expectEqual("its place after a click at the minimap" .. at, game.corner(), other.corner())
+    end
+    expectEqual("sounds of the clicks at the minimap" .. at, table.concat(game.sounds, " "), "on quit on")
+    expectEqual("chat after the clicks at the minimap" .. at, #game.chat, 0)
+    game.clickMinimapButton("RightButton")
+    expectEqual("the options after a right-click at the minimap" .. at, game.options.isOpen(), not isInFight)
+    expectEqual("chat after a right-click at the minimap" .. at, table.concat(game.chat, "\n"),
+      isInFight and "GoblinHub XP: You can't do that while in combat" or "")
+    expectEqual("open after a right-click at the minimap" .. at, game.isOpen(), true)
+  end
+end
+
+-- "A paused session shows on the button"
+
+-- Each step with the window open and closed. A step that needs the buttons of the window opens it for that. "Closed"
+-- means that it is closed again before anybody looks.
+for _, isOpen in ipairs({ true, false }) do
+  local at = isOpen and ", open" or ", closed"
+  local game
+  local function expectSign(name, isThere)
+    expectEqual("the sign, " .. name .. at .. ", at once", game.hasPauseSign(), isThere)
+    if game.isOpen() ~= isOpen then game.type("") end
+    expectEqual("the sign, " .. name .. at, game.hasPauseSign(), isThere)
+  end
+  local function press(word)
+    if not game.isOpen() then game.type("") end
+    game.press(word)
+  end
+  local function relog(arrival, fields)
+    local character = { xp = 700 }
+    for name, value in pairs(fields or {}) do character[name] = value end
+    game = newGame(game.leave(), arrival, character)
+    expectEqual("the window after a " .. arrival .. at, game.isOpen(), isOpen)
+  end
+
+  game = newGame()
+  expectSign("no session", false)
+  press("Start")
+  expectSign("Start", false)
+  game.gain(100)
+  game.pass(70)
+  relog("reload")
+  expectSign("running, after a reload", false)
+  press("Pause")
+  expectSign("Pause", true)
+  relog("reload")
+  expectSign("paused, after a reload", true)
+  press("Resume")
+  expectSign("Resume", false)
+  relog("login") -- "After a login": it ran at the logout
+  expectSign("after a login", true)
+  press("Reset")
+  expectSign("Reset", false)
+  relog("login")
+  expectSign("no session, after a login", false)
+
+  -- The door of a dungeon: a running session ends there and a new one runs, a paused one stays as it is, until a click
+  -- on "Start" begins a new one.
+  press("Start")
+  if game.isOpen() ~= isOpen then game.type("") end
+  game.goTo(standIns.places.STRATHOLME)
+  game.gain(100)
+  game.pass(100)
+  game.goTo(standIns.places.SCHOLOMANCE)
+  expectSign("at the door of another dungeon", false)
+  game.pass(100)
+  press("Pause")
+  if game.isOpen() ~= isOpen then game.type("") end
+  game.goTo(standIns.places.STRATHOLME)
+  expectSign("paused, at the door of another dungeon", true)
+  press("Start")
+  expectSign("a new session in another dungeon", false)
+
+  -- "Highest level": reached while running and while paused, and at a login. With a session, and after its Reset
+  for _, isPaused in ipairs({ false, true }) do
+    local name = isPaused and "paused" or "running"
+    game = newGame({ character = { session = newSession({ level = 59 }), window = { isOpen = isOpen } } }, "login",
+      { level = 59, xp = 500 })
+    expectSign("level 59", true)
+    if not isPaused then press("Resume") end
+    expectSign("level 59, " .. name, isPaused)
+    game.reachLevel(0, 2000)
+    expectSign("the highest level is reached, " .. name, false)
+    relog("login", { level = 60, xp = 0, xpMax = 2000 })
+    expectSign("login at the highest level, " .. name, false)
+    press("Reset")
+    expectSign("Reset at the highest level, " .. name, false)
+  end
+  -- Any other level leaves the sign, and the session gets nothing of what came in the pause.
+  game = newGame({ character = { session = newSession(), window = { isOpen = isOpen } } }, "login", { xp = 500 })
+  game.reachLevel(300, 2000)
+  expectSign("a new level in a pause", true)
+  if not game.isOpen() then game.type("") end
+  expectEqual("the amounts after a new level in a pause" .. at, game.amounts(), " 4,000 | 1,500 | 500 | 6,000")
+  expectEqual("listens to after a new level in a pause" .. at, game.listens(), VISIBLE_EVENTS)
+end
+for _, damaged in ipairs({ true, 5, {}, { activeSeconds = 60 } }) do -- counts as no session
+  expectEqual("the sign with a damaged session",
+    newGame({ character = { session = damaged } }, "login", { xp = 500 }).hasPauseSign(), false)
 end
 
 -- The tooltip of someone else stays, also when the game uses the line for another menu.
@@ -3218,7 +3359,7 @@ end
 -- Pointing at the X, in both forms
 
 for _, isSmall in ipairs({ false, true }) do
-  local reopen = "Reopen this window with the gear on the price row."
+  local reopen = "Reopen this window with its button at the minimap."
   local game = open()
   local frame = game.GoblinHubXPTracker
   if isSmall then game.clickArrow("Minimize") end
@@ -3237,14 +3378,21 @@ for _, isSmall in ipairs({ false, true }) do
   expectHint("paused", "Your session is kept.")
   clickMain()
   expectHint("resumed", "Your session keeps running.")
+  -- "Button switched off", also while the player points at the X
+  game.switchMinimapButton(false)
+  reopen = "Reopen this window from the game's addon list at the minimap."
+  expectHint("running, without the button", "Your session keeps running.")
   frame.resetButton.scripts.OnClick(frame.resetButton, "LeftButton", false)
+  expectHint("after Reset, without the button")
+  game.switchMinimapButton(true)
+  reopen = "Reopen this window with its button at the minimap."
   expectHint("after Reset")
 end
 
 -- Pointing at arrow, play button and the small window
 
 local BELOW = "TOPLEFT at BOTTOMLEFT 4 -4 " -- where the tooltip hangs. The other places are further down.
-local X_KEPT = "ANCHOR_RIGHT Your session is kept.\nReopen this window with the gear on the price row. (gold)"
+local X_KEPT = "ANCHOR_RIGHT Your session is kept.\nReopen this window with its button at the minimap. (gold)"
 
 do
   local game = open()
@@ -3326,7 +3474,7 @@ do
         game.pointAt("play")
         expectDetails("the disabled play button", "")
         game.pointAt("X")
-        expectDetails("X at the highest level", "ANCHOR_RIGHT Reopen this window with the gear on the price row.")
+        expectDetails("X at the highest level", "ANCHOR_RIGHT Reopen this window with its button at the minimap.")
       end
     end
   end

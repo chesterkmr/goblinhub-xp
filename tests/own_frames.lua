@@ -165,14 +165,16 @@ function standIns.loadFiles(game, toc, environment, ns, replaced)
   game.isLoading = false
 end
 
--- Returns the window of the game that a frame of ours lies in, nil for none.
-local function findGameWindow(frame)
+-- Returns the window of the game that a frame of ours lies in, nil for none. The minimap is none: the controller
+-- navigation, see createFrame, looks only for a panel that is open, and neither the map nor what it lies in is one.
+-- Blizzard_GamepadSmartNavigation/SmartNavigation.lua:1032-1045
+local function findGameWindow(frame, minimap)
   while frame and rawget(frame, "scripts") do frame = frame.parent end
-  return frame
+  return frame ~= minimap and frame or nil
 end
 
 -- named: gets every frame that has a name, under that name. named.cursor is the picture of the cursor, nil for the
--- normal one.
+-- normal one. named.minimap is the minimap of the game, if the test has one.
 -- Returns a list of everything created, the methods, to which a test can add its own, and CreateFrame.
 function standIns.newFrames(named)
   local created, Own = {}, {}
@@ -217,6 +219,10 @@ function standIns.newFrames(named)
   function Own:UnregisterEvent(event) self.events[event] = nil end
   function Own:EnableMouse() self.takesMouse, self.takesClicks = true, true end
   function Own:EnableMouseMotion() self.takesMouse = true end
+  function Own:SetMouseClickEnabled(isEnabled) self.takesClicks = isEnabled end
+  function Own:SetMouseMotionEnabled(isEnabled) self.takesMouse = isEnabled end
+  function Own:IsMouseClickEnabled() return self.takesClicks or false end
+  function Own:IsMouseMotionEnabled() return self.takesMouse or false end
   function Own:SetText(text)
     standIns.checkText(text)
     self.text = text
@@ -250,6 +256,7 @@ function standIns.newFrames(named)
   function Own:RegisterForClicks(...) self.clicks = table.concat({ ... }, " ") end
   function Own:SetDontSavePosition(isNotSaved) self.isNotSaved = isNotSaved end
   function Own:SetParent(parent) self.parent = parent end
+  function Own:GetParent() return self.parent end
   function Own:IsShown() return self.shown end
   function Own:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
   -- As in the game, the handlers run for everything that appears or disappears: also for what lies in a window that
@@ -274,7 +281,7 @@ function standIns.newFrames(named)
     -- The game's controller navigation looks for the buttons of an open window anew when a frame is created in it, and
     -- is refused that in a fight: Blizzard_GamepadSmartNavigation/SmartNavigation.lua:260, 1032, 1799. While the files
     -- load, no window is open.
-    local window = findGameWindow(parent)
+    local window = findGameWindow(parent, named.minimap)
     assert(not window or named.isLoading and not window:IsVisible(), "a frame is created inside a window of the game")
     local frame = newOwn(parent)
     frame.frameType, frame.template = frameType, template
@@ -719,6 +726,7 @@ local HIDDEN_NUMBER = require("ffi").metatype("struct { int unused; }", {
   __eq = refuse, __lt = refuse, __le = refuse, __concat = refuse, __tostring = refuse, __index = refuse,
   __len = refuse, __call = refuse,
 })()
+standIns.HIDDEN_NUMBER = HIDDEN_NUMBER
 function standIns.getType(value) -- for type, which tells of a hidden number that it is one
   return rawequal(value, HIDDEN_NUMBER) and "number" or type(value)
 end
@@ -752,8 +760,8 @@ function standIns.newTooltip(gold)
   end
   function methods.SetPoint(_, point, relativeTo, relativePoint, x, y)
     assert(tooltip.anchor == "ANCHOR_NONE" and not tooltip.place, "the tooltip already has a place")
-    assert(relativeTo.template == "DefaultPanelFlatTemplate" or relativeTo == tooltip.owner
-      or relativeTo == tooltip.owner.parent, "the tooltip hangs on something else")
+    assert(relativeTo == tooltip.owner or relativeTo == tooltip.owner.parent
+      or relativeTo.template == "DefaultPanelFlatTemplate", "the tooltip hangs on something else")
     tooltip.relativeTo = relativeTo
     tooltip.place = ("%s at %s %g %g"):format(point, relativePoint, x, y)
   end
