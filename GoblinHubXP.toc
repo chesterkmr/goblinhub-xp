@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: GoblinHub XP
-## Notes: Your XP per hour.
+## Notes: Your XP per hour, the time to your next level, and a history of your sessions.
 ## Author: chesterkmr
 ## Version: @project-version@
 ## Category: GoblinHub
