@@ -826,7 +826,8 @@ end
 -- The questions
 
 local RESET_TEXT = "Reset the window positions?\n\nThe XP tracker and its history go back to their default positions."
-local DEFAULTS_TEXT = "Reset the settings on this page?\n\nWindow positions, the session and the history are kept."
+local DEFAULTS_TEXT = "Reset the settings on this page?\n\nWindow positions, the place of the minimap button, "
+  .. "the session and the history are kept."
 -- By the word on the button that asks
 local QUESTIONS = {
   ["Reset Position"] = { "GOBLINHUBXP_RESET_POSITION", RESET_TEXT },

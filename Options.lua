@@ -22,7 +22,7 @@ local function addSample(page)
 end
 
 local page = ns.createPage(ns.addon.title, "GOBLINHUBXP_DEFAULTS",
-  "Window positions, the session and the history are kept.",
+  "Window positions, the place of the minimap button, the session and the history are kept.",
   function()
     GoblinHubXPDB.textSize = nil
     ns.applyTextSize()
