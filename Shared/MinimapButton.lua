@@ -34,7 +34,7 @@ local sign = {} -- the three parts of the pause sign
 local dragFrame -- shown while the player drags the button. Its OnUpdate is the only thing here that runs in every frame
 local firstAngle -- where the button stands until the player has dragged it. All angles in degrees: 0 is right, 90 is up
 local mapWidth = USUAL_MAP_WIDTH -- as the map has told it last
-local wasDragged = false -- since the last press. The client may count letting go after a drag as a click
+local wasDragged = false -- since the last press outside a drag. The client may count letting go after one as a click
 
 -- The game hides size and place of the map from addons while that hangs on something hidden. The type has to be asked
 -- for first, because issecretvalue takes no nil.
@@ -218,7 +218,9 @@ function ns.createMinimapButton(iconFile, angle)
 
   button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   button:SetScript("OnMouseDown", function(_, mouseButton)
-    wasDragged = false
+    if not dragFrame:IsShown() then
+      wasDragged = false
+    end
     setPressed(mouseButton == "LeftButton" or mouseButton == "RightButton") -- the others do nothing
   end)
   button:SetScript("OnMouseUp", function() setPressed(false) end)
