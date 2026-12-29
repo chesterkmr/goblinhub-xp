@@ -1,7 +1,7 @@
 -- The history of the XP tracker: what is its own in the window of HistoryWindow.lua, which draws the entries and
 -- deletes them. Here are its texts, XP per hour, the levels of an entry, its amounts in the tooltip and why it is not
--- compared, and the present level of the character. That one decides which entries are compared, as Earnings.lua says.
--- The list is BaggregateDB.xpHistory, which XP.lua fills.
+-- compared, and the present level of the character. That one decides which entries are compared, as XPSession.lua says.
+-- The list is GoblinHubXPDB.history, which XP.lua fills.
 
 local _, ns = ...
 
@@ -19,15 +19,15 @@ end
 
 -- HistoryWindow.lua says what each field is for.
 local history = ns.createHistory({
-  name = "BaggregateXPHistory",
-  question = "BAGGREGATE_DELETE_XP_SESSION",
+  name = "GoblinHubXPHistory",
+  question = "GOBLINHUBXP_DELETE_SESSION",
   questionText = "Delete this session?\n%s, %s XP per hour",
   nothingSaved = "No sessions yet. Press Reset to end and save one.",
   columns = { { name = "levels", textOf = function(entry)
     return formatLevels(UNIT_LEVEL_TEMPLATE, MEETINGSTONE_LEVEL, entry.startLevel, entry.level)
   end } },
   setButton = ns.setXPHistoryButton,
-  getEntries = function() return BaggregateDB.xpHistory end,
+  getEntries = function() return GoblinHubXPDB.history end,
   startDrawing = function(entries)
     level = UnitLevel("player")
     local title = formatLevels("Best XP per Hour, Level %d", "Best XP per Hour, Levels %d-%d",
@@ -45,7 +45,7 @@ local history = ns.createHistory({
   getRate = function(entry) return (ns.getXPRate(getTotal(entry), entry.seconds)) end,
   formatRate = BreakUpLargeNumbers,
   createAmount = function(row)
-    row.amount = row:CreateFontString(nil, "ARTWORK", "BaggregateFontNumber")
+    row.amount = row:CreateFontString(nil, "ARTWORK", "GoblinHubXPFontNumber")
   end,
   getAmountWidth = function(rate, ruler) return ns.measureWidest(ruler, { BreakUpLargeNumbers(rate) }) end,
   drawAmount = function(row, rate, middle)
@@ -74,7 +74,7 @@ local history = ns.createHistory({
   end,
 })
 
-ns.toggleXPHistory, ns.closeXPHistory, ns.showSavedXP = history.toggle, history.close, history.showSaved
+ns.toggleXPHistory, ns.showSavedXP = history.toggle, history.showSaved
 
 -- A new level changes the title and what is compared. The rows stay as high as they are, so the list keeps its place.
 local window = history.window

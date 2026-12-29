@@ -1,14 +1,14 @@
 -- The XP window: the XP per hour of a session that the player starts, pauses and resets, where that XP came from, and
 -- how long the next level will take.
 -- Keeps and draws the XP session of this character, takes the readings of the game's XP bar and listens to the messages
--- that name the source of XP. Earnings.lua reads them and does the counting, and the parts that look as in the other
--- windows come from UI.lua. Reset saves the session to the XP history, and so does another dungeon, where a new one
--- begins, at once or, if the session is paused, with a click. A button opens that history.
+-- that name the source of XP. XPSession.lua reads them and does the counting, and the parts that look as in the other
+-- windows come from SessionWindow.lua and Frames.lua. Reset saves the session to the XP history, and so does another
+-- dungeon, where a new one begins, at once or, if the session is paused, with a click. A button opens that history.
 
 local _, ns = ...
 local sizes = ns.sizes
 
--- Sizes in UI units. Only what the other windows do not have; the rest is in UI.lua.
+-- Sizes in UI units. Only what the other windows do not have; the rest is in ns.sizes.
 local GAP_ABOVE_SOURCES = 8
 local WORD_PADDING = 12 -- added to the width of the word in the bar
 local STRIP_HEIGHT = 5
@@ -18,9 +18,11 @@ local MARK_WIDTH, MARK_HEIGHT = 10, 14
 local MIN_MARKED, MAX_MARKED = 0.01, 0.99 -- parts of the level. The mark does not fit on the very ends of the bar.
 local DARK = 0.5 -- brightness of the XP from before the session
 
-local WIDEST_XP = 8888888 -- the widest amount there is room for
-local MIN_HOURS_ALONE, MAX_HOURS = 100, 999 -- from the first on minutes are left out, above the second it says "more"
+local GAP_ON_LEFT = 40 -- from the place of a gold tracker, which can be up to 27 wider than this window
 
+local WIDEST_XP = 8888888 -- the widest amount there is room for
+
+local TITLE = "XP per Hour"
 local TOO_LITTLE = "Not saved: under 1 XP per hour." -- the others are in ns.AFTER_RESET
 
 local COLUMNS = { "value" }
@@ -28,7 +30,8 @@ local FILLING, RESTED_FILLING = "UI-HUD-ExperienceBar-Fill-Experience", "UI-HUD-
 
 local readKill = ns.createKillReader(_G) -- the client keeps its texts there under their names
 
-local window = ns.createSessionWindow("BaggregateXP", ns.XP_PER_HOUR)
+local window = ns.createSessionWindow("GoblinHubXPTracker", TITLE)
+window.gapOnLeft = GAP_ON_LEFT
 local barBox = window.barBox
 
 -- The bar shows the level. The parts from back to front: how far the rested XP reaches, all XP, the XP from before the
@@ -107,21 +110,6 @@ local function formatXP(amount)
   return amount and BreakUpLargeNumbers(amount) or ns.NO_VALUE
 end
 
-local function formatHoursAndMinutes(hours, minutes)
-  return HOURS_ABBR:format(hours) .. TIME_UNIT_DELIMITER .. MINUTES_ABBR:format(minutes)
-end
-
--- Not SecondsToTime: it changes to days. minutes: full ones, nil or false for "--".
-function ns.formatMinutes(minutes)
-  if not minutes then return ns.NO_VALUE end
-  if minutes == 0 then return LESS_THAN_ONE_MINUTE end
-  local hours, rest = math.floor(minutes / 60), minutes % 60
-  if hours == 0 then return MINUTES_ABBR:format(rest) end
-  if hours > MAX_HOURS then return "> " .. HOURS_ABBR:format(MAX_HOURS) end
-  if hours >= MIN_HOURS_ALONE or rest == 0 then return HOURS_ABBR:format(hours) end
-  return formatHoursAndMinutes(hours, rest)
-end
-
 -- Nil without a session. A saved one is put here only after ns.reopenSession, because until then its time is measured
 -- with the clock of the last login.
 local session
@@ -145,7 +133,7 @@ local function layOut()
       - sizes.ICON_SIZE - sizes.GAP_BEFORE_NAME -- these two begin that much further left
   )
   widths.value = ns.measureWidest(totalRow.value, {
-    formatHoursAndMinutes(sizes.WIDEST_TWO_DIGITS, sizes.WIDEST_TWO_DIGITS), formatXP(WIDEST_XP),
+    ns.formatHoursAndMinutes(sizes.WIDEST_TWO_DIGITS, sizes.WIDEST_TWO_DIGITS), formatXP(WIDEST_XP),
   })
   widths.content = math.max(
     widths.content,
@@ -406,9 +394,9 @@ end
 local function finish(now, new)
   local entry, reason = ns.toXPEntry(session, now, GetServerTime(), UnitName("player"))
   if entry then
-    ns.addEntry(BaggregateDB.xpHistory, entry)
+    ns.addEntry(GoblinHubXPDB.history, entry)
   end
-  session, BaggregateCharacterDB.xpSession = new, new
+  session, GoblinHubXPCharacterDB.session = new, new
   return entry, reason
 end
 
@@ -433,7 +421,7 @@ local function split(now, name, kind, isClick)
   end
   listen()
   if entry then
-    ns.tellSplit("xp", name, isClick)
+    ns.tellSplit(name, isClick)
   end
   if window:IsVisible() then
     draw()
@@ -446,7 +434,7 @@ end
 -- For every moment in which the character may be somewhere else. It may come several times for one door, and also while
 -- the game still tells the old place. While a session runs, that only makes the new one begin later: the old place is
 -- its last dungeon, or none at all. A paused session stays as it is, but what its button does goes by the place, for
--- some seconds maybe by an old one.
+-- some seconds maybe by an old one. That matters only for a click within these seconds, so nothing waits for it.
 local function followZone()
   if not session then return end
   if isPaused() then
@@ -472,15 +460,6 @@ local function pause(now)
   ns.pauseSession(session, now)
 end
 
--- When the tracker is switched off. As Pause, but without a sound, and the window is not drawn, because it closes.
-local function stop()
-  if session and session.runningSince then
-    pause(GetTime())
-  end
-  listen()
-  ns.closeXPHistory() -- from XPHistory.lua. Its only way in is the button in this window.
-end
-
 -- What Start, Pause and Resume do, and the button of the small form. In a paused session it goes by where the character
 -- is now, and not by the word on the button.
 local function startOrPause()
@@ -493,7 +472,7 @@ local function startOrPause()
   if not session then
     session = ns.startXPSession(now, UnitLevel("player"), UnitXP("player"), UnitXPMax("player"),
       GetServerTime(), ns.getZone())
-    BaggregateCharacterDB.xpSession = session
+    GoblinHubXPCharacterDB.session = session
     afterReset, lastNote = nil, nil
   elseif isRunning then
     pause(now)
@@ -579,14 +558,13 @@ local function measureAndDraw()
 end
 
 -- Escape does not close the window, and colorblind mode changes nothing in it.
-ns.toggleXP, ns.switchXP = ns.connectWindow(window, measureAndDraw, writeDetails, stop)
+ns.toggleXP = ns.connectWindow(window, measureAndDraw, writeDetails)
 window:HookScript("OnHide", listen)
 
--- As ns.getGoldStatus. Also returns isHighest, but no notes.
+-- For the line in the chat after a login and the entry at the minimap. Core.lua says what the fields hold.
 function ns.getXPStatus()
   local status = {
-    isOff = ns.isOff(window), isOpen = window:IsShown(), hasSession = session ~= nil, isPaused = isPaused(),
-    isHighest = isHighest(),
+    isOpen = window:IsShown(), hasSession = session ~= nil, isPaused = isPaused(), isHighest = isHighest(),
   }
   if session then
     local now = GetTime()
@@ -599,11 +577,22 @@ function ns.getXPStatus()
   return status
 end
 
+ns.main = {
+  word = "XP tracker", title = TITLE, toggle = ns.toggleXP, getStatus = ns.getXPStatus,
+  isShown = function() return window:IsShown() end,
+}
+
 -- The saved session
 
--- A damaged session counts as none instead of raising an error. unnamedSince may be missing, and so may startedAt,
--- zone, startLevel, zones, inZone and zonedSeconds, which v0.0.7-alpha did not know, and dungeon, which v0.0.17-alpha
--- did not know: never ask for them here, or the update would lose the session.
+-- The finished sessions of all characters. XPSession.lua says what an entry holds.
+ns.whenSaved(function()
+  if GoblinHubXPDB.history == nil then
+    GoblinHubXPDB.history = {}
+  end
+end)
+
+-- A damaged session counts as none instead of raising an error. Asks only for what the counting needs: a session goes
+-- on without the rest.
 local function isUsable(saved)
   if type(saved) ~= "table" then return false end
   for _, name in ipairs({ "activeSeconds", "kills", "quests", "other", "inLevel", "level", "xp", "xpMax" }) do
@@ -616,7 +605,7 @@ local function openSaved(isLogin, isReload)
   -- Any other loading screen: the session just goes on.
   if not isLogin and not isReload then return end
 
-  local saved = BaggregateCharacterDB.xpSession
+  local saved = GoblinHubXPCharacterDB.session
   if isUsable(saved) then
     ns.reopenSession(saved, GetTime(), isReload)
     saved.unnamed, saved.named = 0, {} -- logout has settled both
@@ -625,17 +614,18 @@ local function openSaved(isLogin, isReload)
     ns.settleXP(session) -- XP that came during a reload: no message will name it any more
     listen()
   end
-  ns.openAsLeft(window, "xpWindow", session ~= nil)
-  if ns.isOff(window) then
-    stop() -- v0.0.5-alpha does not know the switch and may have left the session running
-  end
+  ns.openAsLeft(window, GoblinHubXPCharacterDB, session ~= nil)
 end
 
--- PLAYER_ENTERING_WORLD comes after ADDON_LOADED, so UI.lua has seen to the saved table by then.
+-- PLAYER_ENTERING_WORLD comes after ADDON_LOADED, so the saved tables are there by then.
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 eventFrame:RegisterEvent("PLAYER_LOGOUT") -- also before a reload
 eventFrame:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_ENTERING_WORLD" then
+    local isLogin = ...
+    if isLogin then
+      ns.tellPaused(ns.getXPStatus, ns.addon.command)
+    end
     openSaved(...)
     ns.askZoneAgain(followZone)
     followZone()
