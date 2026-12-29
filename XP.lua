@@ -590,9 +590,7 @@ ns.createMinimapButton("Interface\\Icons\\XP_Icon", 138) -- to the right of wher
 
 -- The finished sessions of all characters. XPSession.lua says what an entry holds.
 ns.whenSaved(function()
-  if GoblinHubXPDB.history == nil then
-    GoblinHubXPDB.history = {}
-  end
+  GoblinHubXPDB.history = ns.reopenHistory(GoblinHubXPDB.history, { "kills", "quests", "other", "level" })
 end)
 
 -- A damaged session counts as none instead of raising an error. Asks only for what the counting needs: a session goes

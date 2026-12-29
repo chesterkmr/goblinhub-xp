@@ -34,6 +34,7 @@ local SECONDS_PER_HOUR = 3600
 local MIN_SECONDS = 60 -- with less, one lucky drop would give an absurd amount per hour
 local MAX_LISTED_ZONES, MIN_LISTED_SECONDS = 3, 60 -- which zones an entry keeps. The longest needs no minute.
 local IS_DUNGEON = { party = true, raid = true } -- the kinds of a zone that can end a session. Not a battleground.
+local MAX_TIME = 1e10 -- in seconds since 1970, the year 2286. From the year 3000 on there may be no date.
 
 -- Returns the counted seconds with their fractions. Whoever shows them rounds down.
 function ns.getSeconds(session, now)
@@ -67,14 +68,53 @@ function ns.closeSession(session, now)
   moveClock(session, now)
 end
 
--- For the saved session after a login, which pauses it, or a reload, after which a running one goes on. What a damaged
--- file has made of its places is left out.
+-- What a damaged file has left. Only the damaged part counts as missing: it is taken out here, once after a login or a
+-- reload, so that nothing below has to ask.
+
+-- Returns whether it is a number that an amount or a length can be.
+local function isAmount(value)
+  return type(value) == "number" and value >= 0 and value < math.huge
+end
+
+local function isTime(value)
+  return isAmount(value) and value < MAX_TIME
+end
+
+-- Returns whether every zone in the list is whole and none is missing in between.
+local function areZones(zones)
+  if type(zones) ~= "table" then return false end
+  local count = 0
+  for _ in pairs(zones) do
+    count = count + 1
+  end
+  for place = 1, count do
+    local zone = zones[place]
+    if type(zone) ~= "table" or type(zone.name) ~= "string" or not isAmount(zone.seconds) then return false end
+  end
+  return true
+end
+
+-- saved: a session or an entry
+local function dropDamagedZones(saved)
+  if type(saved.zone) ~= "string" then
+    saved.zone = nil
+  end
+  if not areZones(saved.zones) then
+    saved.zones = nil
+  end
+end
+
+-- For the saved session after a login, which pauses it, or a reload, after which a running one goes on.
 function ns.reopenSession(session, now, isReload)
   if session.runningSince then
     session.runningSince = isReload and now or nil
   end
-  if type(session.zones) ~= "table" then
-    session.zones, session.inZone = nil, nil
+  if not isTime(session.startedAt) then
+    session.startedAt = nil
+  end
+  dropDamagedZones(session)
+  if not session.zones then
+    session.inZone = nil
   end
   if type(session.dungeon) ~= "table" then
     session.dungeon = nil
@@ -144,6 +184,46 @@ function ns.listZones(session, now)
     end
   end
   return sorted[1].name, listed
+end
+
+-- Returns whether an entry has all that a history cannot do without. amounts: as for reopenHistory
+local function isUsableEntry(entry, amounts)
+  if type(entry) ~= "table" or not isTime(entry.startedAt) or type(entry.character) ~= "string" then return false end
+  if not isAmount(entry.seconds) or entry.seconds < MIN_SECONDS then return false end -- no amount per hour
+  for _, name in ipairs(amounts) do
+    if not isAmount(entry[name]) then return false end
+  end
+  return true
+end
+
+-- For the saved history after a login or a reload. Leaves only the usable entries in it, in their order, and returns
+-- it, or an empty one in place of what is no table. amounts: the names of the fields with what was counted
+function ns.reopenHistory(saved, amounts)
+  if type(saved) ~= "table" then return {} end
+  local places = {} -- not ipairs, because a damaged list may have holes
+  for place in pairs(saved) do
+    if type(place) == "number" then
+      table.insert(places, place)
+    end
+  end
+  table.sort(places)
+
+  local usable = {}
+  for _, place in ipairs(places) do
+    local entry = saved[place]
+    saved[place] = nil
+    if isUsableEntry(entry, amounts) then
+      dropDamagedZones(entry)
+      if entry.zones and not entry.zones[1] then -- only a session may have an empty list
+        entry.zones = nil
+      end
+      table.insert(usable, entry)
+    end
+  end
+  for place, entry in ipairs(usable) do
+    saved[place] = entry
+  end
+  return saved
 end
 
 -- Of two that were started at the same time, the one added last comes first.

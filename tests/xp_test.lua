@@ -2636,10 +2636,17 @@ do -- The line in the chat after a click right behind the door
   expectEqual("a click a second after the door, lines in the chat", #game.chat, 1)
 end
 
+-- A history that cannot take another entry: that in it has lost its start since the login, which mends a damaged file
+local function newBrokenHistory()
+  return { account = { history = { {
+    startedAt = 5, zone = "Duskwood", character = "Anna", seconds = 60, kills = 100, quests = 0, other = 0, level = 20,
+  } } } }
+end
+local function breakHistory(game) game.xpEntries()[1].startedAt = nil end
+
 do -- If saving fails at the click, the session stays paused, and the next click tries again.
-  local game = pauseInStratholme("large", 100, 600, { account = { history = {
-    { zone = "Duskwood", character = "Anna", seconds = 60, kills = 100, quests = 0, other = 0, level = 20 },
-  } } })
+  local game = pauseInStratholme("large", 100, 600, newBrokenHistory())
+  breakHistory(game)
   game.goTo(SCHOLOMANCE)
   expectEqual("a click with a damaged history works", pcall(game.press, "Start"), false)
   game.gain(50)
@@ -2652,9 +2659,8 @@ end
 
 -- If saving fails at a door, the session goes on and counts, and the next look at the place tries again.
 do
-  local game = startAt(STRATHOLME, { account = { history = {
-    { zone = "Duskwood", character = "Anna", seconds = 60, kills = 100, quests = 0, other = 0, level = 20 },
-  } } })
+  local game = startAt(STRATHOLME, newBrokenHistory())
+  breakHistory(game)
   game.gain(100)
   game.pass(600)
   game.zone, game.instance = SCHOLOMANCE[1], { SCHOLOMANCE[2], SCHOLOMANCE[3] }
@@ -2738,9 +2744,8 @@ do
 end
 
 do -- One door, and the session is saved two seconds after it, because the history could not take the entry before
-  local game = startAt(STRATHOLME, { account = { history = {
-    { zone = "Duskwood", character = "Anna", seconds = 60, kills = 100, quests = 0, other = 0, level = 20 },
-  } } })
+  local game = startAt(STRATHOLME, newBrokenHistory())
+  breakHistory(game)
   game.gain(100)
   game.pass(600)
   game.zone, game.instance = SCHOLOMANCE[1], { SCHOLOMANCE[2], SCHOLOMANCE[3] }
@@ -2759,12 +2764,25 @@ do -- One door, and the session is saved two seconds after it, because the histo
   expectEqual("one door, two seconds apart, lines", #game.chat, 1)
 end
 
--- A damaged file has lost the places of a session: everything that says where it was, or only the list. It goes on
--- without them, and the next one notes its own.
+-- A damaged file has lost the places of a session: everything that says where it was, or only the list, also because
+-- one place in it is of no use. It goes on without them, and the next one notes its own.
+local function withZones(...)
+  return { { startedAt = 4000, zone = "The Barrens", startLevel = 19, zones = { ... }, inZone = 1 },
+    "4000 The Barrens Anna 7200 4000/1500/600 19-20" }
+end
 for name, case in pairs({
   ["all lost"] = { {}, "5000 nil Anna 7200 4000/1500/600 nil-20" },
   ["only the list lost"] = { { startedAt = 4000, zone = "The Barrens", startLevel = 19 },
     "4000 The Barrens Anna 7200 4000/1500/600 19-20" },
+  ["a place without its name"] = withZones({ seconds = 3600 }),
+  ["a place without its time"] = withZones({ name = "The Barrens" }),
+  ["a time that is a text"] = withZones({ name = "The Barrens", seconds = "3600" }),
+  ["another place without its time"] = withZones({ name = "The Barrens", seconds = 1800 }, { name = "Durotar" }),
+  ["a place that is a text"] = withZones("The Barrens"),
+  ["the list is a text"] = { { startedAt = 4000, zone = "The Barrens", startLevel = 19, zones = "text", inZone = 1 },
+    "4000 The Barrens Anna 7200 4000/1500/600 19-20" },
+  ["start and first place are of no use"] = { { startedAt = "4000", zone = {}, startLevel = 19 },
+    "5000 nil Anna 7200 4000/1500/600 19-20" },
 }) do
   for _, arrival in ipairs({ "login", "reload" }) do
     local at = (", %s, after a %s"):format(name, arrival)
@@ -2915,10 +2933,53 @@ for _, arrival in ipairs({ "login", "reload" }) do
   expectSameTable("saved XP sessions after a " .. arrival, account, game.leave().account)
 end
 
--- If saving fails, here because of a file changed by hand, the session is not lost.
+-- What a damaged file makes of the history: only what is damaged is gone after a login, the window shows the rest, and
+-- Reset saves as ever. Each case: what was saved, and what is left of it.
 do
-  local game = newGame({ character = { session = newSession() }, account = { history = "text" } }, "login",
-    { xp = 500 })
+  local function newEntry(startedAt, fields)
+    local entry = { startedAt = startedAt, zone = "Westfall", character = "Berta", seconds = 90.5, kills = 5,
+      quests = 6, other = 7, startLevel = 19, level = 20 }
+    for name, value in pairs(fields or {}) do entry[name] = value end
+    return entry
+  end
+  local NEW, BOTH = "5000 nil Anna 3600 4000/1500/500 nil-20",
+    "4000 Westfall Berta 90.5 5/6/7 19-20, 3000 Westfall Berta 90.5 5/6/7 19-20"
+  for name, case in pairs({
+    ["a text"] = { "text", "" }, ["a number"] = { 5, "" }, ["true"] = { true, "" }, ["empty"] = { {}, "" },
+    ["whole"] = { { newEntry(4000), newEntry(3000) }, BOTH },
+    ["entries that are none"] = { { 5, newEntry(4000), "text", true, {}, newEntry(3000) }, BOTH },
+    ["a hole"] = { { [2] = newEntry(4000), [5] = newEntry(3000) }, BOTH },
+    ["an entry without its start"] = { { newEntry(), newEntry(4000), newEntry(), newEntry(3000), newEntry() }, BOTH },
+    ["a start that is a text"] = { { newEntry(4000), newEntry("3500"), newEntry(3000) }, BOTH },
+    ["an entry without its time"] = { { newEntry(4000), newEntry(3500, { seconds = "90" }), newEntry(3000) }, BOTH },
+    ["an entry without its kills"] = { { newEntry(4000), newEntry(3500, { kills = "5" }), newEntry(3000) }, BOTH },
+    ["an entry without its level"] = { { newEntry(4000), newEntry(3500, { level = {} }), newEntry(3000) }, BOTH },
+    ["places that are of no use"] = { { newEntry(4000, { zones = { { name = "Westfall" } } }),
+      newEntry(3000, { zones = "text" }) }, BOTH },
+    ["a first level that is a text"] = { { newEntry(4000, { startLevel = "text" }), newEntry(3000) },
+      (BOTH:gsub("19", "text", 1)) },
+  }) do
+    for _, arrival in ipairs({ "login", "reload" }) do
+      local at = (", %s, after a %s"):format(name, arrival)
+      local game = newGame({ character = { session = newSession() }, account = { history = case[1] } },
+        arrival, { xp = 500 })
+      expectEqual("a damaged history" .. at, game.xpHistory(), case[2])
+      for _, entry in ipairs(game.xpEntries()) do expectEqual("its places" .. at, entry.zones, nil) end
+      game.press("History")
+      expectEqual("the window with a damaged history is open" .. at, game.GoblinHubXPHistory:IsVisible(), true)
+      game.press("Reset")
+      expect("Reset with a damaged history" .. at, game, NOTHING, SAVED .. NO_SESSION)
+      local all = case[2] == "" and NEW or NEW .. ", " .. case[2]
+      expectEqual("a damaged history after Reset" .. at, game.xpHistory(), all)
+      expectEqual("a damaged history after the next login" .. at, newGame(game.leave()).xpHistory(), all)
+    end
+  end
+end
+
+-- If saving fails, here because the history is damaged while the addon runs, the session is not lost.
+do
+  local game = newGame({ character = { session = newSession() } }, "login", { xp = 500 })
+  table.insert(game.xpEntries(), {})
   expectEqual("Reset with a damaged history works", pcall(game.press, "Reset"), false)
   expectEqual("words after a failed Reset", game.words(), " | Paused | Resume")
   game.close()

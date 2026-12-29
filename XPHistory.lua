@@ -7,9 +7,10 @@ local _, ns = ...
 
 local level -- the present one, read at every drawing
 
--- one, several: a text for one level and a text for two of them. first: nil if it is not known.
+-- one, several: a text for one level and a text for two of them. first: nil if it is not known. A damaged file may have
+-- left something else there.
 local function formatLevels(one, several, first, last)
-  if not first or first == last then return one:format(last) end
+  if type(first) ~= "number" or first == last then return one:format(last) end
   return several:format(first, last)
 end
 

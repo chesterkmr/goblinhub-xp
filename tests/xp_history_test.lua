@@ -688,6 +688,12 @@ do -- "Another character is played"
   assert(game.rows():find("gold 100%", 1, true), "the best session of the other character has no full bar")
 end
 
+for _, startLevel in ipairs({ "text", "22", true, false, {} }) do -- a damaged file, or a session that came out of one
+  local game = open({ newEntry(22, "Duskwood", 3600, "Mossbeard", 5000, startLevel, 23) })
+  expectEqual("a damaged first level", game.rows(),
+    "Duskwood | 5,000 | 12/22/26 01:00:00 Level 23 Mossbeard | gold 100%")
+end
+
 do -- the oldest of many
   local entries = repeated(199, 21, "Westfall", 3600, "Anna", 10000, 23, 23)
   table.insert(entries, newEntry(1, "Tanaris", 3600, "Anna", 5000, 23, 23))
