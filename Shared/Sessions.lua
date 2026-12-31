@@ -36,10 +36,13 @@ local MAX_LISTED_ZONES, MIN_LISTED_SECONDS = 3, 60 -- which zones an entry keeps
 local IS_DUNGEON = { party = true, raid = true } -- the kinds of a zone that can end a session. Not a battleground.
 local MAX_TIME = 1e10 -- in seconds since 1970, the year 2286. From the year 3000 on there may be no date.
 
--- Returns the counted seconds with their fractions. Whoever shows them rounds down.
+-- Returns the counted seconds with their fractions. Whoever shows them rounds down. While the clock stands still, or if
+-- it went back, they stay exactly as they are: the sum below could be a hair less by its rounding, moveClock would take
+-- that from the present zone, and one with less than 0 seconds counts as damaged.
 function ns.getSeconds(session, now)
-  if not session.runningSince then return session.activeSeconds end
-  return session.activeSeconds + now - session.runningSince
+  local since = session.runningSince
+  if not since or now <= since then return session.activeSeconds end
+  return session.activeSeconds + now - since
 end
 
 -- Counts the time up to now, and gives it to the present zone too. Only this function may move the clock of a session,
