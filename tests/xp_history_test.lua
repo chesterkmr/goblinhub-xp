@@ -905,6 +905,15 @@ do -- from Reset to the row, with zones as the tracker notes them
     "ANCHOR_RIGHT <questlog-questtypeicon-dungeon 16x16> Uldaman (Dungeon): 22 Min (gold)\nWetlands: 8 Min (gold)")
 end
 
+do -- The rows take no clicks: they are plain frames, by which the mouse drags the window itself.
+  local row = open(savedEntries()).GoblinHubXPHistory.list.getRows()[1]
+  expectEqual("the type of a row", row.frameType, "Frame")
+  assert(row.takesMouse and not row.takesClicks and not row.dragButton and not row.clicks, "an XP row takes clicks")
+  for script in pairs(row.scripts) do
+    assert(script == "OnEnter" or script == "OnLeave", "an XP row listens to " .. script)
+  end
+end
+
 -- Deleting
 
 local function threeEntries()

@@ -843,14 +843,14 @@ function standIns.newTooltip(gold)
   -- Another tooltip of the game, such as the one for comparing. Anything that the addon does with it stops the test.
   function tooltip.showItemElsewhere() addToItem(standIns.strict("another tooltip", {}), {}) end
   -- The part of a link between "|H" and "|h". The game clears the tooltip, writes the item and then lets the addons add
-  -- their lines: Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua:590, 244-303
+  -- their lines, if any wants to: Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua:590, 244-303
   function methods.SetHyperlink(_, item)
     assert(tooltip.owner and tooltip.owner ~= "someone else", "an item in the tooltip of someone else")
     assert(type(item) == "string" and item:find("^item:%d+"), "the game does not know this link: " .. tostring(item))
     tooltip.text = nil
     addLine("<" .. item .. ">", "")
     processingInfo = standIns.strict("tooltip info", { getterName = "GetHyperlink", getterArgs = { n = 1, item } })
-    addToItem(gameTooltip, {})
+    if addToItem then addToItem(gameTooltip, {}) end
     processingInfo = nil
   end
 
