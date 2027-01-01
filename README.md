@@ -17,16 +17,19 @@ Click the round button with the letters XP, at the upper left of your minimap, a
 - Only XP you get while a session is running counts. If you close the window, the session keeps running.
 - When you log out, the session is paused, and nothing counts until you press Resume after your next login. Until then the button at the minimap has a small pause sign.
 - Reset ends the session and saves it to the history. It doesn't ask first, and a session under one minute or with nothing counted isn't saved.
+- After Reset, the tracker shows the XP per hour of the session you've just saved, with its amounts grayed out. They stay until you press Start, delete that session, log in again or type `/reload`.
 - When you enter a dungeon or raid, a running session of at least one minute is saved the same way, and a new one starts. If it's the same dungeon as before, the session goes on instead, so press Reset and Start between two runs if you want them apart.
 - If the game crashes, everything since your last login or `/reload` is lost, including the sessions you saved in that time.
 
 The bar is your level. Its bright part is the XP from this session, the dark part is what you had before, and the thin strip shows how far your rested XP reaches.
 
-If the window takes up too much room, click the arrow in its title bar. The small window has your XP per hour, how long the session has run, and a button to start and pause. Point at it to see the rest.
+If the window takes up too much room, click the arrow in its title bar. The small window has your XP per hour, how long the session has run, a button to start and pause, and a round arrow on the right for Reset. Reset doesn't ask first here either, and it's just below the X. Point at the window to see the rest.
 
 ## The history
 
 The History button in the large window shows the saved sessions of all your characters, each named after the place where you spent the most time. Point at a session to see where its XP came from. The red X that appears deletes it, but asks you first.
+
+"Clear History" below the list deletes all saved sessions of all your characters. It asks you first and says how many, but there's no way back. Your current session, your settings and the history of GoblinHub Gold are kept.
 
 At the top is your best session. It's picked from sessions of at least 10 minutes that ended at your present level or up to 2 levels below it, so it can change when you level up.
 

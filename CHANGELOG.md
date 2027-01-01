@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.1.2-alpha
+
+After Reset, the tracker now shows what you've just saved: your XP per hour, and the amounts grayed out. The small window has a Reset button too, and you can clear your whole history at once.
+
+- These amounts stay until you press Start, delete that session, log in again or type `/reload`. How long the session took is in the history.
+- Reset in the small window is the round arrow on the right, just below the X. Like the one in the large window, it doesn't ask first.
+- "Clear History" in the history window deletes the saved sessions of all your characters. It asks first and says how many, but there's no way back. Your current session, your settings and the history of GoblinHub Gold are kept.
+- Without a session, the tracker says so in words instead of showing dashes, and so does an empty history.
+- The length of a saved session is now written as "42 Min" instead of a clock with seconds.
+- Both windows are darker, so the chat behind them hardly shows through.
+
+Coming from v0.1.1-alpha, `/reload` is enough.
+
+[How to install](https://github.com/chesterkmr/goblinhub-xp#install), and where to [report a problem](https://github.com/chesterkmr/goblinhub-xp#report-a-problem).
+
 ## v0.1.1-alpha
 
 Fixed a rare bug: when you logged in again or typed `/reload`, your session could lose the places you'd been to. The history then named it after the place where it began, even if you spent more time somewhere else, and didn't show your time in each place when you pointed at it.
@@ -7,8 +22,6 @@ Fixed a rare bug: when you logged in again or typed `/reload`, your session coul
 The XP and XP per hour were always right. An older session that lost its places doesn't get them back.
 
 Coming from v0.1.0-alpha, `/reload` is enough.
-
-[How to install](https://github.com/chesterkmr/goblinhub-xp#install), and where to [report a problem](https://github.com/chesterkmr/goblinhub-xp#report-a-problem).
 
 ## v0.1.0-alpha
 
