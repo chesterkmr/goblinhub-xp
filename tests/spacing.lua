@@ -31,6 +31,7 @@ local NEAR = {
   -- to what is left out
   ["clear thinLine"] = 4, ["clear note"] = 21,
   ["bar inBar"] = -math.huge, -- this word lies on the bar
+  ["bar piece"] = -math.huge, ["inBar piece"] = -math.huge, -- and on its pieces
 }
 -- by their kinds, if both stand in one line:
 local BESIDE = {
@@ -81,6 +82,7 @@ for letter in ("g j p q y д р у ф ц щ"):gmatch("%S+") do TAILS[letter] = t
 -- a window are as large as their frame less 4 on each side, because the client itself lets a title reach that far in.
 local ARROW_WIDTH, ARROW_HEIGHT, SCROLL_BAR_WIDTH, CORNER_MARGIN = 17, 11, 8, 4
 local BAR_BOX_MARGIN = 7 -- above and below the bar of a tracker, which is 15 high in a box of 29
+local LEAST_PIECE = 12 -- how wide a piece of it is that answers to the mouse
 local BAR_ART = 2 -- how far the art of a bar in a history reaches beyond it
 
 local LETTER = "[%z\1-\127\194-\244][\128-\191]*"
@@ -192,6 +194,7 @@ end
 --   isCentered, isAtEnd: whether it belongs in the middle of the window, and at the end of the content
 --   startsAt: the part with which it stands in the middle together, and which begins further left
 --   margin, sideMargin: how much smaller the picture is than its frame, above and below, and at the sides
+--   behind: the object that lies over its left end, so that the player sees it only from where that one ends
 -- parts.known: [object] = true, also for what is measured nowhere, such as backgrounds.
 
 function spacing.newParts()
@@ -270,6 +273,21 @@ function spacing.findWords(window)
   return findMiddle(pair.first), findMiddle(pair.sentence) or findMiddle(pair.amount)
 end
 
+-- The pieces of a bar, if it has some that answer to the mouse. Each is a bar of its own that begins at the left end,
+-- and lies above all those that end further right.
+local function addPieces(game, parts, barBox)
+  local function childrenWith(field)
+    return spacing.findAll(game, function(object) return object.parent == barBox and rawget(object, field) end)
+  end
+  if #childrenWith("takesMouse") == 0 then return end
+  local bars = childrenWith("edge")
+  table.sort(bars, function(one, other) return one:GetFrameLevel() > other:GetFrameLevel() end)
+  for index, bar in ipairs(bars) do
+    parts.add(bar:GetStatusBarTexture(), "piece", ("piece %d of the bar"):format(index), "pieces",
+      { behind = bars[index - 1] and bars[index - 1]:GetStatusBarTexture() })
+  end
+end
+
 function spacing.describeTracker(game, window)
   local parts = spacing.newParts()
   parts.add(window.title, "title", "the title")
@@ -289,6 +307,7 @@ function spacing.describeTracker(game, window)
   parts.add(window.smallResetButton, "smallReset", "Reset in the small form")
   parts.add(window.pausedWord, "paused", '"Paused" beside the time')
   parts.add(window.barBox, "bar", "the bar", nil, { margin = BAR_BOX_MARGIN })
+  addPieces(game, parts, window.barBox)
   parts.add(window.note, "note", "the note line", nil, { isCentered = true })
   parts.add(window.divider, "divider", "the divider")
   parts.add(window.mainButton, "main", "the first button", "buttons")
@@ -548,6 +567,11 @@ local function look(game, window, part)
   local place, margin, sideMargin = locate(game, window, object), part.margin or 0, part.sideMargin or 0
   part.left, part.right = place.left + sideMargin, place.right - sideMargin
   part.top, part.bottom = place.top + margin, place.bottom - margin
+  if part.kind == "piece" then
+    part.left = part.behind and math.max(part.left, locate(game, window, part.behind).right) or part.left
+    if part.right - part.left < 1e-6 then return false end
+    expectFree(window.name .. ": the width of " .. part.what, part.right - part.left, LEAST_PIECE)
+  end
   return true
 end
 
