@@ -23,6 +23,7 @@ local measure = spacing.measure
 --   playHistory(entries): the history opens with these entries
 --   enter(name): the character goes into this dungeon, or out of it for nil
 --   openAtFirstPlace(): the tracker opens as if it was never dragged. The history is closed before
+--   dropSaved(): as if the player deletes the session whose amounts are still in the tracker
 -- } and in the fields xp and xpHistory both windows.
 -- isPlain: true for a game in which the tracker does not know its two notes about another dungeon
 local function newGame(language, isPlain)
@@ -174,6 +175,7 @@ local function newGame(language, isPlain)
     fire("ZONE_CHANGED_NEW_AREA")
   end
   function game.press(button) button.scripts.OnClick(button, "LeftButton", false) end
+  function game.dropSaved() ns.dropSavedXP(game.xp.ended.entry) end
   return game
 end
 
@@ -185,6 +187,12 @@ local XP_AMOUNTS = { 1, 2500, 12345, 888888, 8888888 } -- so that the next level
 local TIMES = { 59 * 60, 100 * 3600 - 1, 100 * 3600 }
 local SIZES = { "small", "medium", "large", "extraLarge", "huge", "gigantic" }
 local FORMS = { "large", "small" }
+-- Of the tracker in English, large and small, in every state with words in the place of the number
+local WINDOW_SIZES = { medium = { "269 333", "269 84" }, gigantic = { "395 451", "395 122" } }
+-- Where the words in the place of the number stand at 100%, in both forms: how far the middle of the first line and of
+-- the line below it are from the upper edge of the window. Alone they stand in the middle of the number while the time
+-- is there, and without a session in the middle of both.
+local TWO_LINES, BESIDE_TIME, ALONE = "41 62", "41", "49"
 
 local function newSession(seconds, isRunning, fields)
   local session = { activeSeconds = seconds, runningSince = isRunning and 1000 or nil, kills = 0, quests = 0, other = 0,
@@ -208,9 +216,34 @@ local function playTracker(game, plain, language)
     game.playSession(session)
     measureForms(what)
   end
+  -- The same for a state with words in the place of the number. All of them have the same size, which is that of
+  -- WINDOW_SIZES, and at 100% the words stand where they belong. hasBar: whether the bar with its box is there
+  local wordSizes = language.name == "English" and { unpack(WINDOW_SIZES[case.size] or {}) } or {}
+  local function measureWords(what, place, hasBar)
+    measureForms(what)
+    for index, form in ipairs(FORMS) do
+      local at = ("the %s XP tracker, %s, %s, %s"):format(form, case.language, case.size, what)
+      local size = window.width .. " " .. window.height
+      wordSizes[index] = wordSizes[index] or size
+      assert(size == wordSizes[index], ("%s: %s instead of %s"):format(at, size, wordSizes[index]))
+      assert(window.barBox:IsShown() == hasBar, at .. ": whether the bar is there")
+      if case.size == "medium" then
+        local first, second = spacing.findWords(window)
+        local found = first and ("%g%s"):format(first, second and (" %g"):format(second) or "") or "nowhere"
+        assert(found == place, ("%s: the words at %s instead of %s"):format(at, found, place))
+      end
+      standIns.clickArrow(window, index == 1 and "Minimize" or "Maximize")
+    end
+  end
+  local function playReset(what, session)
+    game.playSession(session)
+    game.press(window.resetButton)
+    measureWords("after Reset, " .. what, TWO_LINES, true)
+  end
 
   if not game.hasPlayed then -- only once, because the addon keeps its session until Reset
-    play("no session after a login")
+    game.playSession()
+    measureWords("no session after a login", TWO_LINES, true)
   end
   for _, amount in ipairs(XP_AMOUNTS) do
     for _, seconds in ipairs(TIMES) do
@@ -219,20 +252,36 @@ local function playTracker(game, plain, language)
       play(what .. ", running", newSession(seconds, true, { kills = amount }))
       play(what .. ", paused", newSession(seconds, false, { quests = amount, other = 1 }))
     end
-    play(amount .. " XP in the first minute", newSession(30, true, { kills = amount }))
+    for what, isRunning in pairs({ running = true, paused = false }) do
+      game.playSession(newSession(59, isRunning, { kills = amount }))
+      measureWords(("%d XP in the first minute, %s"):format(amount, what), BESIDE_TIME, true)
+    end
+    -- The amounts of the saved session stay, each of them once in every row.
+    for _, row in ipairs({ "kills", "quests", "other" }) do
+      playReset(("%d XP saved, in %s"):format(amount, row), newSession(TIMES[1], false, { [row] = amount }))
+    end
   end
   play("1,000 hours, paused", newSession(1000 * 3600, false, { kills = XP_AMOUNTS[5] }))
-  game.character.level, game.character.rested = 60, nil
-  play("an hour at the highest level", newSession(3600, false, { kills = 12345 }))
-  game.character.level = 59
   for what, session in pairs({
-    ["saved"] = newSession(3600, false, { kills = 12345 }), ["too short"] = newSession(59),
-    ["nothing"] = newSession(3600), ["under 1 XP per hour"] = newSession(3600 * 24, false, { kills = 1 }),
+    ["too short"] = newSession(59), ["nothing"] = newSession(3600),
+    ["under 1 XP per hour"] = newSession(3600 * 24, false, { kills = 1 }),
   }) do
-    game.playSession(session)
-    game.press(window.resetButton)
-    measureForms("no session after Reset, " .. what)
+    playReset(what, session)
   end
+
+  -- The highest level: a session with a number and one without, after Reset, and without any session
+  game.character.level, game.character.rested = 60, nil
+  for _, amount in ipairs(XP_AMOUNTS) do
+    play(amount .. " XP in an hour, at the highest level", newSession(3600, false, { kills = amount }))
+    assert(window.barBox:IsShown() and window.number:IsVisible(), "a number at the highest level without its bar")
+    game.playSession(newSession(59, false, { kills = amount }))
+    measureWords(amount .. " XP in the first minute, at the highest level", BESIDE_TIME, false)
+    playReset(amount .. " XP saved, at the highest level", newSession(TIMES[1], false, { other = amount }))
+    game.dropSaved()
+    measureWords("no session at the highest level", ALONE, false)
+  end
+  playReset("too short, at the highest level", newSession(59))
+  game.character.level = 59
 
   -- The two notes about another dungeon: right behind the door, and while a session is paused there, where the button
   -- says "Start". Neither makes the window larger than it would be without them, large and small.

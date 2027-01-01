@@ -73,6 +73,7 @@ local history = ns.createHistory({
     end
     ns.addNotes(reasons)
   end,
+  onDelete = ns.dropSavedXP,
 })
 
 ns.toggleXPHistory, ns.showSavedXP = history.toggle, history.showSaved

@@ -4,6 +4,7 @@
 -- that name the source of XP. XPSession.lua reads them and does the counting, and the parts that look as in the other
 -- windows come from SessionWindow.lua and Frames.lua. Reset saves the session to the XP history, and so does another
 -- dungeon, where a new one begins, at once or, if the session is paused, with a click. A button opens that history.
+-- After a Reset that saved, the rows keep the amounts of that session in gray until the next Start.
 
 local _, ns = ...
 local sizes = ns.sizes
@@ -23,7 +24,14 @@ local GAP_ON_LEFT = 40 -- from the place of a gold tracker, which can be up to 2
 local WIDEST_XP = 8888888 -- the widest amount there is room for
 
 local TITLE = "XP per Hour"
-local TOO_LITTLE = "Not saved: under 1 XP per hour." -- the others are in ns.AFTER_RESET
+-- Why a session was not saved: as a note after another dungeon, and in words after Reset. The other reasons are in
+-- SessionWindow.lua.
+local TOO_LITTLE, WAS_TOO_LITTLE = "Not saved: under 1 XP per hour.", "It was under 1 XP per hour."
+-- In the place of the number, as ns.drawNumber takes them. At the highest level there is nothing left that the bar
+-- could show, and the word must not stand in it a second time.
+local IN_FIRST_MINUTE = { words = ns.FIRST_MINUTE_WORDS }
+local WITHOUT_SESSION = { words = ns.NO_SESSION, line = "Start one to count your XP." }
+local AT_HIGHEST = { words = GUILD_RECRUITMENT_MAXLEVEL, hidesBar = true }
 
 local COLUMNS = { "value" }
 local FILLING, RESTED_FILLING = "UI-HUD-ExperienceBar-Fill-Experience", "UI-HUD-ExperienceBar-Fill-Rested"
@@ -65,7 +73,7 @@ mark:SetPoint("CENTER", strip:GetStatusBarTexture(), "RIGHT", 0, STRIP_LOWER)
 local word = front:CreateFontString(nil, "OVERLAY", "GameFontHighlightOutline")
 word:SetPoint("CENTER", barBox, "CENTER", 0, 0)
 
--- Takes the place of the time in the small form.
+-- Takes the place of the time in the small form, beside a number.
 local highestWord = window.smallBody:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 highestWord:SetPoint("CENTER", window.clockBox, "CENTER", 0, 0)
 highestWord:SetText(GUILD_RECRUITMENT_MAXLEVEL)
@@ -82,7 +90,7 @@ local levelRow, restedRow = createPlainRow(COVENANT_MISSIONS_XP_TO_LEVEL), creat
 -- One of the three parts of Total. key: the field of the session that holds its amount.
 local function createSource(key, name)
   local source = { key = key, row = ns.createRow(window, name, COLUMNS) }
-  source.row.border:SetVertexColor(ns.GRAY.r, ns.GRAY.g, ns.GRAY.b)
+  ns.colorBorder(source.row, ns.GRAY)
   source.flash = ns.createFade(ns.createStripFrame(source.row), sizes.STRIP_ALPHA) -- for when the amount grows
   return source
 end
@@ -103,16 +111,20 @@ totalRow.border:Hide()
 local historyButton = ns.createSwitch(window, HISTORY)
 historyButton:SetPoint("BOTTOMRIGHT", window.content, "BOTTOMRIGHT", 0, 0)
 
--- What the window says
-
--- amount: nil or false for "--".
-local function formatXP(amount)
-  return amount and BreakUpLargeNumbers(amount) or ns.NO_VALUE
-end
-
 -- Nil without a session. A saved one is put here only after ns.reopenSession, because until then its time is measured
 -- with the clock of the last login.
 local session
+
+-- Returns the entry of the history whose amounts the rows show, because Reset has just saved it. Nil in a session,
+-- after a login, and if that session was not saved or the player has deleted it.
+local function getEndedEntry()
+  return not session and window.ended and window.ended.entry or nil
+end
+
+-- amounts: the session, or an entry of the history
+local function getTotal(amounts)
+  return amounts.kills + amounts.quests + amounts.other
+end
 
 -- Measuring
 
@@ -133,7 +145,7 @@ local function layOut()
       - sizes.ICON_SIZE - sizes.GAP_BEFORE_NAME -- these two begin that much further left
   )
   widths.value = ns.measureWidest(totalRow.value, {
-    ns.formatHoursAndMinutes(sizes.WIDEST_TWO_DIGITS, sizes.WIDEST_TWO_DIGITS), formatXP(WIDEST_XP),
+    ns.formatHoursAndMinutes(sizes.WIDEST_TWO_DIGITS, sizes.WIDEST_TWO_DIGITS), BreakUpLargeNumbers(WIDEST_XP),
   })
   widths.content = math.max(
     widths.content,
@@ -141,8 +153,7 @@ local function layOut()
     window.mainButton:GetWidth() + sizes.GAP_BETWEEN_BUTTONS + window.resetButton:GetWidth()
       + sizes.GAP_BEFORE_HISTORY + historyButton:GetWidth(),
     ns.measureWidest(window.note, {
-      ns.START_SAVES, ns.LAST_SAVED, ns.FIRST_MINUTE,
-      ns.AFTER_RESET.saved, ns.AFTER_RESET.tooShort, ns.AFTER_RESET.nothing, TOO_LITTLE,
+      ns.START_SAVES, ns.LAST_SAVED, ns.NOTHING_TO_SAVE, TOO_LITTLE, ns.FIRST_MINUTE,
     }),
     ns.measureWidest(word, { QUEUED_STATUS_SUSPENDED, GUILD_RECRUITMENT_MAXLEVEL }) + WORD_PADDING
   )
@@ -165,10 +176,8 @@ end
 
 -- Drawing. Only while the window is visible.
 
--- The note about what became of the last session, nil once the player presses Start. In no saved table, so it is gone
--- after a reload.
-local afterReset
--- The note about what became of the last session, if this one has begun in another dungeon. In no saved table either.
+-- The note about what became of the last session, if this one has begun in another dungeon. In no saved table, so it is
+-- gone after a reload.
 local lastNote
 
 -- What the last drawing went by: the tens of the counted seconds, and the maximum of the level. The amount that a row
@@ -198,6 +207,19 @@ local function getNotes(now)
   return notes
 end
 
+local function formatRate(entry)
+  return BreakUpLargeNumbers((ns.getXPRate(getTotal(entry), entry.seconds))) -- without the second value
+end
+
+-- Returns the words that stand in the place of the number while there is none, as ns.drawNumber takes them. What Reset
+-- has left behind comes first also at the highest level, where the bar says that word then.
+local function getWords()
+  local endWords = not session and ns.getEndWords(window, formatRate)
+  if endWords then return endWords end
+  if isHighest() then return AT_HIGHEST end
+  return session and IN_FIRST_MINUTE or WITHOUT_SESSION
+end
+
 -- Whether an amount is larger than what its row shows.
 local function hasGrown()
   for _, source in ipairs(sources) do
@@ -207,30 +229,32 @@ local function hasGrown()
 end
 
 -- Draws all that follows from the amounts at once, so that Total never lags behind. A row that has grown lights up.
--- Whoever wants it to stand still ends that afterwards.
+-- Whoever wants it to stand still ends that afterwards. Without a session and a saved one the rows are empty.
 local function drawAmounts(now)
   local perHour, exact
   if session then
     perHour, exact = ns.getXPPerHour(session, now)
   end
-  ns.fitNumber(window, formatXP(perHour), window.numberRoom)
-  local noteText = afterReset
-  if session then
-    noteText = getNotes(now)[1]
-  end
-  window.note:SetText(noteText or "")
+  ns.drawNumber(window, perHour and BreakUpLargeNumbers(perHour), getWords())
+  -- At the highest level the small form has that word once: with a number in the place of the time, and otherwise in
+  -- the place of the number, or only in its tooltip.
+  local takesTime = isHighest() and perHour ~= nil
+  highestWord:SetShown(takesTime)
+  window.clock:SetShown(not takesTime or not window.state.isSmall)
+  window.note:SetText(session and getNotes(now)[1] or "")
   -- At the highest level the session still holds the reading of the level before.
-  levelRow.value:SetText(ns.formatMinutes(session and not isHighest() and ns.getMinutesToLevel(session, exact)))
+  levelRow.value:SetText(session and ns.formatMinutes(not isHighest() and ns.getMinutesToLevel(session, exact)) or "")
 
+  local amounts = session or getEndedEntry()
   for _, source in ipairs(sources) do
-    local amount = session and session[source.key]
-    if amount and source.shown and amount > source.shown then
+    local amount = amounts and amounts[source.key]
+    if session and source.shown and amount > source.shown then
       source.flash:Restart()
     end
-    source.shown = amount
-    source.row.value:SetText(formatXP(amount))
+    source.shown = session and amount
+    source.row.value:SetText(amount and BreakUpLargeNumbers(amount) or "")
   end
-  totalRow.value:SetText(formatXP(session and session.kills + session.quests + session.other))
+  totalRow.value:SetText(amounts and BreakUpLargeNumbers(getTotal(amounts)) or "")
 end
 
 -- share: of the level.
@@ -248,7 +272,7 @@ local function drawBar()
     xp, xpMax, inLevel = session.xp, session.xpMax, session.inLevel
   end
   local rested = GetXPExhaustion() or 0
-  restedRow.value:SetText(formatXP(not isHighest() and rested))
+  restedRow.value:SetText(not isHighest() and BreakUpLargeNumbers(rested) or session and ns.NO_VALUE or "")
 
   local hasLevel = not isHighest() and xpMax > 0 -- it is 0 while the client does not know it
   if not hasLevel then
@@ -305,11 +329,15 @@ local function drawState()
   local canStart = not isHighest()
   window.mainButton:SetEnabled(canStart)
   window.playButton:SetEnabled(canStart)
-  highestWord:SetShown(not canStart)
   window.pausedWord:SetShown(canStart and isPaused())
-  window.clock:SetShown(canStart or not window.state.isSmall)
   word:SetText(isHighest() and GUILD_RECRUITMENT_MAXLEVEL or isPaused() and QUEUED_STATUS_SUSPENDED or "")
-  shownTens = ns.drawClock(window, session, now, layOut)
+  ns.restRow(levelRow, not session)
+  ns.restRow(restedRow, not session and isHighest()) -- below that the rested XP is real without a session too
+  for _, source in ipairs(sources) do
+    ns.restRow(source.row, not session)
+  end
+  ns.restRow(totalRow, not session)
+  shownTens = session and ns.drawClock(window, session, now, layOut)
 end
 
 -- Sets everything, so that nothing is left over from the state before, no motion either.
@@ -358,11 +386,11 @@ local function follow()
   if not window:IsVisible() then return end
 
   drawBar()
-  if hasGrown() or isPaused() then -- a pause has no tick that would bring the new time to the next level
-    drawAmounts(GetTime())
-  end
-  if isHighest() then
+  if isHighest() then -- maybe just now, also without a session
     drawState()
+  end
+  if hasGrown() or isPaused() or isHighest() then -- a pause has no tick that would bring the new time to the next level
+    drawAmounts(GetTime())
   end
 end
 
@@ -417,7 +445,7 @@ local function split(now, name, kind, isClick)
     level, xp, xpMax = session.level, session.xp, session.xpMax
   end
   local entry, reason = finish(now, ns.startXPSession(now, level, xp, xpMax, GetServerTime(), name, kind))
-  afterReset, lastNote = nil, entry and ns.LAST_SAVED or ns.AFTER_RESET[reason] or TOO_LITTLE
+  lastNote = entry and ns.LAST_SAVED or reason == "nothing" and ns.NOTHING_TO_SAVE or TOO_LITTLE
   if isClick then
     PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
   end
@@ -475,7 +503,8 @@ local function startOrPause()
     session = ns.startXPSession(now, UnitLevel("player"), UnitXP("player"), UnitXPMax("player"),
       GetServerTime(), ns.getZone())
     GoblinHubXPCharacterDB.session = session
-    afterReset, lastNote = nil, nil
+    ns.forgetEnd(window)
+    lastNote = nil
   elseif isRunning then
     pause(now)
   else
@@ -499,14 +528,22 @@ window.playButton:SetScript("OnClick", startOrPause)
 
 window.resetButton:SetScript("OnClick", function()
   local entry, reason = finish(GetTime())
-  afterReset = ns.AFTER_RESET[entry and "saved" or reason] or TOO_LITTLE
+  ns.keepEnd(window, entry and { entry = entry } or { why = ns.WHY_NOT_SAVED[reason] or WAS_TOO_LITTLE })
   PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
   listen()
   draw()
+  ns.playWords(window)
   if entry then
     ns.showSavedXP(entry) -- last, so that an error in the history window cannot disturb the tracker
   end
 end)
+
+-- After the player has deleted this entry from the history. If its amounts stand in the tracker, they go at once.
+function ns.dropSavedXP(entry)
+  if ns.forgetEnd(window, entry) and window:IsVisible() then
+    draw()
+  end
+end
 
 historyButton:SetScript("OnClick", function()
   ns.toggleXPHistory(window) -- from XPHistory.lua, which loads after this file
@@ -525,26 +562,29 @@ end
 local function writeDetails()
   local canLevel = not isHighest()
   if not session then
-    GameTooltip_SetTitle(GameTooltip, canLevel and ns.NO_SESSION or GUILD_RECRUITMENT_MAXLEVEL)
-    if afterReset then
-      GameTooltip_AddHighlightLine(GameTooltip, afterReset)
+    GameTooltip_SetTitle(GameTooltip, getWords().words)
+    if not canLevel and window.ended then -- then the window says it nowhere
+      GameTooltip_AddHighlightLine(GameTooltip, GUILD_RECRUITMENT_MAXLEVEL)
     end
-    if canLevel then
-      addRow(restedRow)
-    end
-    return
-  end
-
-  if canLevel then
+  elseif canLevel then
     addRow(levelRow, true)
+  end
+  if canLevel then
     addRow(restedRow)
+  end
+  if not session and not getEndedEntry() then return end
+
+  local hasLinesAbove = canLevel or not session
+  if hasLinesAbove then
     GameTooltip_AddBlankLineToTooltip(GameTooltip)
   end
-  addRow(totalRow, not canLevel)
+  addRow(totalRow, not hasLinesAbove)
   for _, source in ipairs(sources) do
     addRow(source.row)
   end
-  ns.addNotes(getNotes(GetTime()))
+  if session then
+    ns.addNotes(getNotes(GetTime()))
+  end
 end
 
 -- Opening, closing and changed settings
@@ -574,7 +614,8 @@ function ns.getXPStatus()
     -- Behind a closed window no tick does this. It gets the time, so XP that a message may still name goes on waiting.
     ns.settleXP(session, now)
     local perHour = ns.getXPPerHour(session, now)
-    status.number = perHour and formatXP(perHour)
+    -- At the highest level no number will come, so nothing says that it is the first minute.
+    status.number = perHour and BreakUpLargeNumbers(perHour) or not isHighest() and ns.FIRST_MINUTE_WORDS or nil
     status.seconds = ns.getSeconds(session, now)
   end
   return status

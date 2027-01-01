@@ -376,6 +376,17 @@ local function newGame(entries, options)
     return button.Middle.file:match("^Interface\\Buttons\\UI%-Panel%-Button%-(%a+)$")
   end
   function game.note() return tracker.note.text end
+  -- What the large tracker shows without a session: the words in the place of the number, then time to the next level,
+  -- rested XP, Kills, Quests, Other and Total, and "soft" if the words come softly
+  function game.told()
+    local parts = { standIns.readWords(tracker) }
+    for _, row in ipairs(findAll(function(object) return object.value and object.parent == tracker.body end)) do
+      table.insert(parts, row.value:IsVisible() and row.value.text or "?")
+    end
+    if tracker.words.fadeIn.isRunning then table.insert(parts, "soft") end
+    return table.concat(parts, " | ")
+  end
+  function game.pointAtTracker() tracker.scripts.OnEnter(tracker) end
   function game.isOpen() return window:IsVisible() end
   function game.listens() return window.events.PLAYER_LEVEL_CHANGED or false end
   function game.size() return window.width .. " " .. window.height end
@@ -1065,30 +1076,73 @@ do -- "History open": the session is saved because the player enters another dun
   expectEqual("the last dungeon, best session", game.top(), BEST)
 end
 
-do -- "Until the next Start", whatever happens to the entry
-  local entries = {}
-  local game = open(entries)
-  game.press("Reset")
-  for _, step in ipairs({
-    { "nothing", function() end },
-    { "deleting the entry", function()
-      game.askToDelete(1)
+-- What Reset told stays until the next Start, or until that session is deleted: then the tracker lets go of it at once,
+-- large, small and closed, and at the highest level too. Deleting another one changes nothing, also one with the same
+-- place, day and amounts.
+for _, level in ipairs({ 23, 60 }) do
+  local isHighest = level == 60
+  local AFTER_RESET = "Session saved / 6,000 per hour |  | " .. (isHighest and "" or "0")
+    .. " | 2,000 | 900 | 100 | 3,000"
+  local AT_REST = isHighest and "Max Level |  |  |  |  |  | "
+    or "No session / Start one to count your XP. |  | 0 |  |  |  | "
+  for _, form in ipairs({ "large", "small", "closed" }) do
+    local at = (", level %d, the tracker %s"):format(level, form)
+    local entries = threeEntries()
+    table.insert(entries, 1, newEntry(24, "Wetlands", 1800, "Anna", { 2000, 900, 100 }, level - 1, level))
+    local twin = entries[1]
+    local game = open(entries, { level = level })
+    local tracker = game.GoblinHubXPTracker
+    game.press("Reset")
+    expectEqual("the saved session stands before its twin" .. at, entries[2], twin)
+    expectEqual("right after Reset" .. at, game.told() .. game.note(), AFTER_RESET .. " | soft")
+    for _, change in ipairs({ function() game.type("") end, function() game.press("History") end,
+      function() game.setScale(2) end }) do
+      change()
+      if not tracker:IsVisible() then game.type("") end
+      if not game.isOpen() then game.press("History") end
+      expectEqual("what Reset told stays" .. at, game.told(), AFTER_RESET)
+    end
+    game.setScale(1)
+
+    if form == "small" then standIns.clickArrow(tracker, "Minimize") elseif form == "closed" then game.type("") end
+    local function expectTold(name, expected)
+      if form == "small" then
+        expectEqual(name .. ", small" .. at, standIns.readWords(tracker), (expected:match("^(.-) |")))
+        game.pointAtTracker()
+        local says = isHighest and "Max Level" or "No session\nRested: 0 (gold)"
+        if expected == AFTER_RESET then
+          says = "Session saved\n" .. (isHighest and "Max Level (white)" or "Rested: 0 (gold)")
+            .. "\n\nTotal: 3,000 (gold)\nKills: 2,000 (gold)\nQuests: 900 (gold)\nOther: 100 (gold)"
+        end
+        expectEqual(name .. ", the tooltip" .. at, game.tooltip():match(" %-?%d+ %-?%d+ (.*)$"), says)
+        standIns.clickArrow(tracker, "Maximize")
+      elseif form == "closed" then
+        game.type("")
+      end
+      expectEqual(name .. at, game.told(), expected)
+      if form == "small" then standIns.clickArrow(tracker, "Minimize") elseif form == "closed" then game.type("") end
+    end
+    for _, row in ipairs({ 2, 3 }) do -- the twin, and then Westfall
+      game.askToDelete(row)
       game.box.press("Delete")
-      expectEqual("deleted right after Reset", #entries, 0)
-    end },
-    { "closing and opening both windows", function()
-      game.press("History")
-      game.type("")
-      game.type("")
-      game.press("History")
-    end },
-    { "a new Text Size", function() game.setScale(2) end },
-  }) do
-    step[2]()
-    expectEqual("what Reset told, after " .. step[1], game.note(), "Saved to the history.")
+    end
+    expectEqual("others were deleted" .. at, zonesIn(entries), "Wetlands, Felwood, Tanaris")
+    expectTold("after others were deleted", AFTER_RESET)
+    local sounds = #game.sounds
+    game.askToDelete(1)
+    game.box.press("Delete")
+    expectEqual("the session is gone" .. at, zonesIn(entries), "Felwood, Tanaris")
+    expectEqual("no sound of that" .. at, #game.sounds, sounds)
+    expectTold("after it was deleted", AT_REST)
   end
+end
+
+do -- the next Start
+  local game = open({})
+  game.press("Reset")
   game.press("Start")
-  expectEqual("what Reset told, after Start", game.note(), "Your rate shows after one minute.")
+  expectEqual("what Reset told, after Start", game.told() .. " | " .. game.note(),
+    "First minute | -- | 0 | 0 | 0 | 0 | 0 | Your rate shows after one minute.")
 end
 
 do -- not worth saving, and saved while the history is closed

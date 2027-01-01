@@ -31,9 +31,10 @@ local RESTING_ICON, RESTING_BORDER, RESTING_AMOUNT = 0.5, 0.35, 0.7
 
 ns.FIRST_MINUTE = "Your rate shows after one minute."
 -- Before every other note of a tracker: that another dungeon has ended and saved the last session, for as many counted
--- seconds, and that a click on "Start" does the same with a paused one. If there was nothing to save, the reason from
--- AFTER_RESET stands in place of the first for as long.
+-- seconds, and that a click on "Start" does the same with a paused one. If there was nothing to save, the reason stands
+-- in place of the first for as long.
 ns.LAST_SAVED, ns.LAST_SAVED_SECONDS = "Your last session was saved.", 300
+ns.NOTHING_TO_SAVE = "Not saved: nothing was counted."
 ns.START_SAVES = "Start saves this session first."
 -- In the place of the number while there is none. Without a session they say what became of the last one, and if Reset
 -- has saved nothing, why not, by what the function says that makes the entry.
@@ -41,11 +42,6 @@ ns.FIRST_MINUTE_WORDS = "First minute"
 ns.NO_SESSION, ns.SESSION_SAVED, ns.NOT_SAVED = "No session", "Session saved", "Not saved"
 ns.WHY_NOT_SAVED = { tooShort = "It was under one minute.", nothing = "Nothing was counted." }
 ns.LEFT_OUT = "Sessions under a minute or with nothing counted aren't saved."
-ns.AFTER_RESET = { -- saved, or the reason why not, by what the function says that makes the entry
-  saved = "Saved to the history.",
-  tooShort = "Not saved: under one minute.",
-  nothing = "Not saved: nothing was counted.",
-}
 
 local BLACK = { r = 0, g = 0, b = 0 }
 
@@ -167,6 +163,7 @@ function ns.createSessionWindow(name, title)
 
   window.clockBox = CreateFrame("Frame", nil, content)
   window.clock = window.clockBox:CreateFontString(nil, "ARTWORK", "GoblinHubXPFontNumber")
+  window.clock:SetPoint("LEFT", window.clockBox, "LEFT", 0, 0) -- so that only the digits that change move
 
   -- Everything below the clock. The parts of it still hang on the content, which it covers.
   window.body = CreateFrame("Frame", nil, content)
@@ -305,8 +302,8 @@ local function setTicker(window, onTick)
   window.ticker = onTick and C_Timer.NewTicker(1, onTick)
 end
 
--- Sets light, buttons, the word "Paused" of the small form and the side on which the clock is held, and calls onTick
--- every second while the session runs. Only while the window is visible. session: nil without one.
+-- Sets light, buttons and the word "Paused" of the small form, and calls onTick every second while the session runs.
+-- Only while the window is visible. session: nil without one.
 -- startsNew: whether the button of a paused session begins a new one, because the character is in another dungeon.
 -- playHint: what the tooltip of the small form's button says in place of the word, nil for the word
 -- Call this after every change of the session.
@@ -328,11 +325,6 @@ function ns.drawSession(window, session, onTick, startsNew, playHint)
     ns.hideTooltip(window.resetButton) -- a disabled button may get no OnLeave
   end
 
-  -- The time starts at the left end of its box, so that only the digits that change move.
-  local point = session and "LEFT" or "CENTER"
-  window.clock:ClearAllPoints()
-  window.clock:SetPoint(point, window.clockBox, point, 0, 0)
-
   setTicker(window, isRunning and onTick)
   ns.drawOptions() -- from OptionsPage.lua. A note on a page may go by what this drawing has found out.
   return isPaused
@@ -341,14 +333,16 @@ end
 -- Writes the number, or in its place the words that say why there is none. Also shows what is there only with a
 -- session: the time and, in a window with the field barRests, the bar. Their room stays, so the window keeps its size.
 -- Call this after ns.drawSession, and in both forms after ns.layOutTop.
--- text: of the number, nil without one. pair: what stands there then, as ns.drawWords takes it
+-- text: of the number, nil without one. pair: what stands there then, as ns.drawWords takes it. Its field hidesBar is
+-- true if the bar has nothing to show beside these words.
 function ns.drawNumber(window, text, pair)
   local hasSession = window.session ~= nil
+  pair = not text and pair or nil
   window.number:SetShown(text ~= nil)
   -- An empty text, so that no old amount comes back when the window is measured anew
   ns.fitNumber(window, text or "", window.numberRoom)
   window.clockBox:SetShown(hasSession)
-  window.barBox:SetShown(hasSession or not window.barRests)
+  window.barBox:SetShown((hasSession or not window.barRests) and not (pair and pair.hidesBar))
 
   local bottom = window.timeEnd
   if hasSession then
@@ -356,7 +350,7 @@ function ns.drawNumber(window, text, pair)
   elseif window.barRests and not window.state.isSmall then
     bottom = window.rowsTop
   end
-  ns.drawWords(window, not text and pair or nil, sizes.GAP_ABOVE_NUMBER, bottom, window.numberRoom)
+  ns.drawWords(window, pair, sizes.GAP_ABOVE_NUMBER, bottom, window.numberRoom)
 end
 
 -- The rows without a session
@@ -412,16 +406,21 @@ function ns.forgetEnd(window, entry)
   return true
 end
 
--- Writes the counted time. Returns its tens, nil without a session: the number is worked out anew when they change.
+-- Returns what Reset has left behind in words, as ns.drawWords takes them, nil for nothing.
+-- formatRate: returns the amount per hour of an entry as a text, worked out as in the history
+function ns.getEndWords(window, formatRate)
+  local ended = window.ended
+  if not ended then return end
+  if not ended.entry then return { words = ns.NOT_SAVED, line = ended.why } end
+  return { words = ns.SESSION_SAVED, sum = formatRate(ended.entry) }
+end
+
+-- Writes the counted time of a session. Returns its tens: the number is worked out anew when they change.
 -- Whoever compares them does not miss one, as a late tick would miss a multiple of 10.
 -- layOut: measures the window and places everything in it. Called first if the time has a digit more than there is room
 -- for. Not while the player drags the window: what the client does with new anchors then is not known, and the next
 -- second asks again.
 function ns.drawClock(window, session, now, layOut)
-  if not session then
-    window.clock:SetText(ns.NO_VALUE)
-    return
-  end
   if #getClockModel(session, now) > #window.clockModel and not window.isBeingDragged then
     layOut()
   end

@@ -232,6 +232,16 @@ function spacing.addWords(parts, window)
   parts.add(amount.perHour, "perHour", '"per hour"', amount, { isCentered = true, startsAt = parts[#parts] })
 end
 
+-- Returns how far the middles of the words and of what stands below them are from the upper edge of their window, nil
+-- for each that is not there.
+function spacing.findWords(window)
+  local function findMiddle(object)
+    return object:IsVisible() and window:GetTop() - (object:GetTop() + object:GetBottom()) / 2 or nil
+  end
+  local pair = window.words
+  return findMiddle(pair.first), findMiddle(pair.sentence) or findMiddle(pair.amount)
+end
+
 function spacing.describeTracker(game, window)
   local parts = spacing.newParts()
   parts.add(window.title, "title", "the title")
