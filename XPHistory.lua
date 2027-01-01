@@ -23,7 +23,6 @@ local history = ns.createHistory({
   name = "GoblinHubXPHistory",
   question = "GOBLINHUBXP_DELETE_SESSION",
   questionText = "Delete this session?\n%s, %s XP per hour",
-  nothingSaved = "No sessions yet. Press Reset to end and save one.",
   columns = { { name = "levels", textOf = function(entry)
     return formatLevels(UNIT_LEVEL_TEMPLATE, MEETINGSTONE_LEVEL, entry.startLevel, entry.level)
   end } },
@@ -36,8 +35,8 @@ local history = ns.createHistory({
     return title, ns.getBestXP(entries, level)
   end,
   sayNothingCompared = function()
-    return "No best session yet.", formatLevels("It needs 10 minutes or more at level %d.",
-      "It needs 10 minutes or more at levels %d-%d.", ns.getLowestNear(level), level)
+    return { words = "No best session yet", line = formatLevels("It needs 10 minutes or more at level %d.",
+      "It needs 10 minutes or more at levels %d-%d.", ns.getLowestNear(level), level) }
   end,
   isCompared = function(entry)
     local isNear, isLong = ns.compareXP(entry, level)

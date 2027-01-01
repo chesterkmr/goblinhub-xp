@@ -1,10 +1,11 @@
 -- This file is the same in all GoblinHub addons that have it.
 --
 -- The window that both histories share: the best session on top, and below it every saved session of all characters,
--- with pointing at a row, a click on it if the history has one, and deleting. Also the signs of the game beside a name,
--- for a dungeon, a raid or a battleground, and the time in each zone in the tooltip. What is different in a history
--- stands in the file of that history, which hands it to ns.createHistory. Sessions.lua says what the entries of both
--- hold and finds the best one, and what every window with a list has comes from Windows.lua.
+-- with pointing at a row, a click on it if the history has one, and deleting, or words while nothing is saved. Also the
+-- signs of the game beside a name, for a dungeon, a raid or a battleground, and the time in each zone in the tooltip.
+-- What is different in a history stands in the file of that history, which hands it to ns.createHistory. Sessions.lua
+-- says what the entries of both hold and finds the best one, and what every window with a list has comes from
+-- Windows.lua.
 -- Whatever else shows place, day and the other facts of a session does it with the same functions.
 
 local _, ns = ...
@@ -22,8 +23,13 @@ local BAR_HEIGHT, BAR_ART_OVERHANG, MIN_SHARE = 8, 2, 0.03
 local LOWER_WITHOUT_BAR = (GAP_ABOVE_BAR + BAR_HEIGHT) / 2 -- puts the lines of a row without a bar in its middle
 local DELETE_SIZE, DELETE_CLICK_OVERHANG, DELETE_ALPHA = 12, 6, 0.5
 local DELETE_LOWER = 0.5 -- than the middle of the facts, away from the amount above it
-local SENTENCE_WIDTH = 200
-local LEFT_OUT_WIDTH, GAP_BELOW_LEFT_OUT = 200, 12 -- the width grows with the Text Size
+local SENTENCE_WIDTH = 200 -- at most, of each sentence in the place of the rows. Grows with the Text Size.
+local GAP_BESIDE_LEFT_OUT = 12 -- above and below the one about what is not saved
+
+-- While nothing is saved, in the place of everything else, and while there is one session, on top in place of what its
+-- row says right below
+local NOTHING_SAVED, HOW_TO_SAVE = "No sessions yet", "Reset in the tracker ends a session and saves it here."
+local ONLY_ONE, TO_BEAT = "One session so far", "This is the one to beat."
 
 local OTHER_COLOR = { r = 0.7, g = 0.7, b = 0.7 } -- of the bars that are not the best
 local DELETE_ART = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
@@ -237,14 +243,13 @@ end
 --   click(entry, window): what a click on the row of the entry does. window: this history. Left out if the rows take no
 --     clicks. The window can be dragged by its rows either way.
 --   isOpen(entry): whether what a click on its row opens is open. The row stays lit then. Left out without click.
---   nothingSaved: the sentence while nothing is saved
 --   columns, marksIncomplete: as ns.newFacts takes them
 --   getEntries(): the saved list, which is there only once the addon has loaded
 --   setButton(isOpen): draws the button that opens the window
 --   startDrawing(entries, ruler): comes first at every drawing. Returns the title, the best entry and its rate, without
 --     the last two if none is compared. ruler: a text for measuring amounts, because there may be no row yet
---   sayNothingCompared(): returns the two lines for the top while entries are saved but none is compared. Left out if
---     that cannot happen.
+--   sayNothingCompared(): returns the words for the top while entries are saved but none is compared, as ns.drawWords
+--     takes them, with a short sentence in the field line. Left out if that cannot happen.
 --   isCompared(entry): whether its row has a bar
 --   getRate(entry), formatRate(rate): the second for the number on top and the question
 --   createAmount(row), getAmountWidth(rate, ruler), drawAmount(row, rate, middle): the rate in a row. middle: how far
@@ -264,18 +269,13 @@ function ns.createHistory(kind)
   local bestZone = ns.createZone(content)
   local bestFacts = facts.create(content)
 
-  local sentence = content:CreateFontString(nil, "ARTWORK", "GoblinHubXPFontHighlight")
-  sentence:SetWidth(SENTENCE_WIDTH)
-  sentence:SetPoint("CENTER", list, "CENTER", sizes.LIST_TO_MIDDLE, 0)
-  sentence:SetText(kind.nothingSaved)
-
   -- In the empty place of the last row. It grows upwards.
   local leftOut = content:CreateFontString(nil, "ARTWORK", "GoblinHubXPFontHighlightSmall")
-  leftOut:SetPoint("BOTTOM", list, "BOTTOM", sizes.LIST_TO_MIDDLE, GAP_BELOW_LEFT_OUT)
+  leftOut:SetPoint("BOTTOM", list, "BOTTOM", sizes.LIST_TO_MIDDLE, GAP_BESIDE_LEFT_OUT)
   leftOut:SetText(ns.LEFT_OUT)
 
-  -- In the places of zone and facts on top, while entries are saved but none is compared.
-  local upperNote = content:CreateFontString(nil, "ARTWORK", "GoblinHubXPFontHighlight")
+  -- In the places of zone and facts on top, while there is only one entry.
+  local upperNote = content:CreateFontString(nil, "ARTWORK", "GoblinHubXPFontNormal")
   local lowerNote = content:CreateFontString(nil, "ARTWORK", "GoblinHubXPFontHighlightSmall")
 
   -- Never shows anything. The amounts are measured with it, because at that time there may be no row yet.
@@ -285,10 +285,12 @@ function ns.createHistory(kind)
 
   local bestRate -- nil while nothing is compared
 
-  local rowWidth, heights -- both set by measure: the width of what stands in a row, and the heights in it
+  -- All set by measure: the width of what stands in a row, the heights in it, and the width of a sentence in the place
+  -- of the rows
+  local rowWidth, heights, sentenceWidth
 
   -- Goes over all entries and not only the visible ones, so that nothing changes its width while the player scrolls.
-  -- title: of the window. upperText, lowerText: of the two notes on top.
+  -- title: of the window. upperText, lowerText: what stands on top in the places of zone and facts
   local function measure(entries, title, upperText, lowerText)
     facts.measure(entries)
     rowWidth = math.max(
@@ -311,6 +313,7 @@ function ns.createHistory(kind)
     -- Rounded up, because the list rounds its own height. With a fraction, five entries could get a scroll bar.
     heights.row = math.ceil(ROW_MARGIN + heights.zone + GAP_ABOVE_FACTS + heights.facts + GAP_ABOVE_BAR + BAR_HEIGHT
       + ROW_MARGIN)
+    sentenceWidth = math.min(ns.scale(SENTENCE_WIDTH), rowWidth)
   end
 
   -- Pointing at a row
@@ -528,8 +531,8 @@ function ns.createHistory(kind)
   ScrollUtil.InitScrollBoxListWithScrollBar(list, window.scrollBar, window.view)
 
   -- Stacks everything from the title bar down and gives the window its size. The number has its text by then.
-  -- Returns where the middle of the zone on top belongs, from the left and from the top of the content. Where the zone
-  -- begins depends on the best entry.
+  -- Returns where the middle of the zone on top belongs, from the left and from the top of the content, and where the
+  -- facts end. Where the zone begins depends on the best entry.
   local function layOut()
     local width = rowWidth + sizes.ROOM_AFTER_ROW
     local numberHeight = ns.getNumberHeight()
@@ -546,11 +549,34 @@ function ns.createHistory(kind)
     top = top + zoneHeight
     bestFacts:SetPoint("CENTER", content, "TOPLEFT", width / 2, -top - factsHeight / 2)
     lowerNote:SetPoint("CENTER", content, "TOPLEFT", width / 2, -top - factsHeight / 2)
-    top = top + factsHeight + sizes.GAP_ABOVE_LIST
+    top = top + factsHeight
+    local factsEnd = top
+    top = top + sizes.GAP_ABOVE_LIST
 
-    leftOut:SetWidth(math.min(ns.scale(LEFT_OUT_WIDTH), rowWidth))
+    leftOut:SetWidth(sentenceWidth)
     ns.fitListWindow(window, rowWidth, ns.layOutList(window, rowWidth, heights.row, VISIBLE_ROWS, top))
-    return width / 2, zoneMiddle
+    return width / 2, zoneMiddle, factsEnd
+  end
+
+  -- Words in place of everything that is missing, as ns.drawWords takes them. All of it goes by the list and never by
+  -- the height of the window.
+
+  -- bottom: where their room ends, from the upper edge of the content. Returns whether they fit in there.
+  local function drawWords(pair, bottom)
+    local top = sizes.GAP_ABOVE_NUMBER
+    local height = ns.drawWords(window, pair, top, bottom, rowWidth + sizes.ROOM_AFTER_ROW, sizes.CONTENT_TO_MIDDLE)
+    return not height or height <= bottom - top
+  end
+
+  -- While nothing is saved. Returns whether there is room for the sentence about what is not saved below the words.
+  -- Without it they stand in the middle of the whole room.
+  local function sayNothingSaved()
+    local pair = { words = NOTHING_SAVED, text = HOW_TO_SAVE, width = sentenceWidth }
+    local hasRoom = drawWords(pair, window.listEnd - 2 * GAP_BESIDE_LEFT_OUT - leftOut:GetStringHeight())
+    if not hasRoom then
+      drawWords(pair, window.listEnd)
+    end
+    return hasRoom
   end
 
   -- Opening, closing, new and deleted entries, and changed settings
@@ -568,14 +594,18 @@ function ns.createHistory(kind)
     local entries = kind.getEntries()
     local title, best
     title, best, bestRate = kind.startDrawing(entries, ruler)
-    local upperText, lowerText = "", ""
-    if not best and #entries > 0 then
-      upperText, lowerText = kind.sayNothingCompared()
+    local hasEntries, onTop = #entries > 0, best -- the second: whose zone and facts stand on top
+    local upperText, lowerText, nothingCompared = "", "", nil
+    if best and #entries == 1 then
+      upperText, lowerText, onTop = ONLY_ONE, TO_BEAT, nil
+    elseif hasEntries and not best then
+      nothingCompared = kind.sayNothingCompared()
     end
     ns.fitTexts(window)
-    measure(entries, title, upperText, lowerText)
-    number:SetText(best and kind.formatRate(bestRate) or ns.NO_VALUE)
-    local zoneCenter, zoneMiddle = layOut()
+    measure(entries, title, upperText, nothingCompared and nothingCompared.line or lowerText)
+    number:SetShown(best ~= nil)
+    number:SetText(best and kind.formatRate(bestRate) or "")
+    local zoneCenter, zoneMiddle, factsEnd = layOut()
     -- What the client does with new anchors while it moves the window is not known. The end of a drag sets them.
     if not window.isBeingDragged then
       ns.holdOnScreen(window)
@@ -583,18 +613,25 @@ function ns.createHistory(kind)
 
     window:SetTitle(title)
     light:SetShown(best ~= nil)
-    ns.drawZone(bestZone, best, content, zoneCenter - (best and ns.getZoneWidth(bestZone, best) or 0) / 2, zoneMiddle)
-    bestFacts:SetShown(best ~= nil)
-    if best then
-      facts.draw(bestFacts, best)
+    window.upperLine:SetShown(hasEntries)
+    window.lowerLine:SetShown(hasEntries)
+    ns.drawZone(bestZone, onTop, content, zoneCenter - (onTop and ns.getZoneWidth(bestZone, onTop) or 0) / 2,
+      zoneMiddle)
+    bestFacts:SetShown(onTop ~= nil)
+    if onTop then
+      facts.draw(bestFacts, onTop)
     end
     upperNote:SetText(upperText)
     lowerNote:SetText(lowerText)
-    sentence:SetShown(#entries == 0)
-    -- Only where it covers nothing: below the last entry or, without one, below the other sentence.
-    local room = #entries > 0 and (VISIBLE_ROWS - #entries) * heights.row
-      or (VISIBLE_ROWS * heights.row - sentence:GetStringHeight()) / 2
-    leftOut:SetShown(leftOut:GetStringHeight() + GAP_BELOW_LEFT_OUT <= room)
+    -- What is not saved stands only where it covers nothing: below the last entry or, without one, below the words.
+    local hasRoom
+    if hasEntries then
+      drawWords(nothingCompared, factsEnd)
+      hasRoom = leftOut:GetStringHeight() + GAP_BESIDE_LEFT_OUT <= (VISIBLE_ROWS - #entries) * heights.row
+    else
+      hasRoom = sayNothingSaved()
+    end
+    leftOut:SetShown(hasRoom)
     list:SetDataProvider(CreateDataProvider(entries), keepsPlace)
   end
 

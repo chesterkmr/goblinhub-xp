@@ -61,6 +61,16 @@ function standIns.readWords(window)
   return text
 end
 
+-- While nothing is saved in a history: how far the two lines of its words are from the upper end of their room, and
+-- from its lower end, which is 12 above what is left out or, without that, the lower edge of the list. Both have to be
+-- the same, whatever stands below the list. leftOut: the text about what is not saved. scale: the Text Size
+function standIns.readWordsPlace(history, leftOut, scale)
+  local words = history.words
+  local lower = leftOut:IsVisible() and leftOut:GetTop() + 12 or history.list:GetBottom()
+  local middle = (words.first:GetTop() + words.first:GetBottom()) / 2
+  return ("%g %g"):format(history:GetTop() - 28 - middle - (24 * scale + 2) / 2, words.sentence:GetBottom() - lower)
+end
+
 -- Returns every text in sight below the title, so nothing of the large form may be among them, then the picture on the
 -- button and whether there is light. created: what newFrames returned.
 function standIns.readSmall(window, created)

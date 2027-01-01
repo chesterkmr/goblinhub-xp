@@ -21,13 +21,14 @@ local FONT_HEIGHTS = {
   GameFontHighlightSmall = 10, GameFontDisable = 12, NumberFontNormalRight = 14,
 }
 
-local NOTHING_SAVED = "No sessions yet. Press Reset to end and save one."
+local NOTHING_SAVED = "No sessions yet / Reset in the tracker ends a session and saves it here."
 local LEFT_OUT = "Sessions under a minute or with nothing counted aren't saved."
-local EMPTY_TOP = "-- |  | no facts |  |  | no light" -- as game.top() says it
-
+-- As game.top() says it: nothing saved, none compared, and behind the number of the only session
+local EMPTY_TOP = NOTHING_SAVED .. " | no light"
 local function nothingToCompare(levels)
-  return "-- |  | no facts | No best session yet. | It needs 10 minutes or more at " .. levels .. ". | no light"
+  return "No best session yet / It needs 10 minutes or more at " .. levels .. ". | no light"
 end
+local ONLY_ONE = " |  | no facts | One session so far | This is the one to beat. | light"
 
 local function expectEqual(name, actual, expected)
   assert(actual == expected, ("%s: expected %s, got %s"):format(name, tostring(expected), tostring(actual)))
@@ -213,9 +214,8 @@ local function newGame(entries, options)
   local function textsIn(font)
     return findAll(function(object) return object.parent == window.content and object.font == font end)
   end
-  local bestZone = textsIn("GoblinHubXPFontNormal")[1]
+  local bestZone, upperNote = unpack(textsIn("GoblinHubXPFontNormal"))
   local bestFacts = findAll(function(object) return object.day and object.parent == window.content end)[1]
-  local sentence, upperNote = unpack(textsIn("GoblinHubXPFontHighlight"))
   local leftOut, lowerNote = unpack(textsIn("GoblinHubXPFontHighlightSmall"))
 
   -- The player
@@ -305,14 +305,23 @@ local function newGame(entries, options)
   end
 
   function game.title() return window.title.text end
-  -- Number, zone, facts, both lines about comparing, light
+  -- Number, zone, facts, both lines in the place of the last two, or the words in place of all that. Then the light.
+  -- The thin lines are there only around rows.
   function game.top()
-    return table.concat({
-      window.number.text, bestZone.text, bestFacts:IsVisible() and factsIn(bestFacts) or "no facts",
-      upperNote.text, lowerNote.text, window.light:IsVisible() and "light" or "no light",
-    }, " | ")
+    local words, light = standIns.readWords(window), window.light:IsVisible() and "light" or "no light"
+    local parts = { bestZone.text, bestFacts:IsVisible() and factsIn(bestFacts) or "no facts", upperNote.text,
+      lowerNote.text }
+    for _, line in ipairs(findAll(function(object)
+      return object.atlas == "UI-Character-Info-ScrollLine-Long" and object.parent == window.content
+    end)) do
+      expectEqual("a thin line", line:IsVisible(), #list.getRows() > 0)
+    end
+    if words then
+      expectEqual("what stands beside the words", table.concat(parts, "|"), "|no facts||")
+      return words .. " | " .. light
+    end
+    return window.number.text .. " | " .. table.concat(parts, " | ") .. " | " .. light
   end
-  function game.sentence() return sentence:IsVisible() and sentence.text or "" end
   function game.leftOut() return leftOut:IsVisible() and leftOut.text or "" end
 
   -- Each visible row from the top down: zone, amount, facts, color and length of the bar
@@ -429,21 +438,22 @@ local function newGame(entries, options)
 
     expectOrder("title", window.title:GetUnboundedStringWidthForText(window.title.text), window.width - TITLE_EDGES)
     local innerLeft, innerRight = window:GetLeft() + 18, window:GetRight() - 12
-    for what, text in pairs({ number = window.number, ["first line"] = upperNote, ["second line"] = lowerNote }) do
-      expectOrder(what, innerLeft, text:GetLeft(), text:GetRight(), innerRight)
+    for what, text in pairs({ number = window.number, ["first line"] = upperNote, ["second line"] = lowerNote,
+      words = window.words.first, ["the sentence below them"] = window.words.sentence }) do
+      if text:IsVisible() and text.text ~= "" then
+        expectOrder(what, innerLeft, text:GetLeft(), text:GetRight(), innerRight)
+        expectEqual(("%s, middle of %s"):format(name, what), text:GetLeft() + text:GetRight(), innerLeft + innerRight)
+      end
     end
     local zoneOnTop = standIns.readZone(bestZone, created)
     expectOrder("best zone", innerLeft, zoneOnTop.left, zoneOnTop.right, innerRight)
     if bestFacts:IsVisible() then expectFacts("best facts", bestFacts, innerLeft, innerRight) end
-    for what, text in pairs({ sentence = sentence, ["what is left out"] = leftOut }) do
-      if text:IsVisible() then
-        expectEqual(("%s, middle of %s"):format(name, what), text:GetLeft() + text:GetRight(), innerLeft + innerRight)
-      end
-    end
     local rows = list.getRows()
     if leftOut:IsVisible() then
       expectOrder("what is left out", innerLeft, leftOut:GetLeft(), leftOut:GetRight(), innerRight)
-      expectOrder("what is left out", leftOut:GetTop(), (rows[#rows] or sentence):GetBottom())
+      expectEqual(name .. ", middle of what is left out", leftOut:GetLeft() + leftOut:GetRight(),
+        innerLeft + innerRight)
+      expectOrder("what is left out", leftOut:GetTop(), (rows[#rows] or window.words.sentence):GetBottom())
     end
     for index, row in ipairs(rows) do
       local left, right = row:GetLeft() + 6, row:GetRight() - 6
@@ -454,12 +464,15 @@ local function newGame(entries, options)
       expectFacts("facts of row " .. index, row.facts, left, right - 24)
     end
   end
-  -- Where the two lines about comparing stand: how far their middles are from those of zone and facts of a best one
+  function game.wordsPlace() return standIns.readWordsPlace(window, leftOut, game.scale) end
+  -- How far the middles of two lines are from the upper edge of the window: of the words in the place of the number, or
+  -- of what stands in the places of zone and facts
   function game.notePlaces()
-    local function middleOf(object) return (object:GetTop() + object:GetBottom()) / 2 end
-    return ("%g %g, %g %g"):format(middleOf(upperNote) - middleOf(bestZone), middleOf(lowerNote) - middleOf(bestFacts),
-      upperNote:GetLeft() + upperNote:GetRight() - window.number:GetLeft() - window.number:GetRight(),
-      lowerNote:GetLeft() + lowerNote:GetRight() - window.number:GetLeft() - window.number:GetRight())
+    local words = window.words
+    local upper, lower = upperNote, lowerNote
+    if words:IsVisible() then upper, lower = words.first, words.sentence end
+    local function middleOf(object) return window:GetTop() - (object:GetTop() + object:GetBottom()) / 2 end
+    return ("%g %g"):format(middleOf(upper), middleOf(lower))
   end
 
   return game
@@ -500,7 +513,6 @@ do
   local game = open(savedEntries())
   expectEqual("best session", game.top(), BEST)
   expectRows("rows", game, 1)
-  expectEqual("sentence", game.sentence(), "")
   expectEqual("what is left out", game.leftOut(), "")
   expectEqual("size", game.size(), SIZE)
   game.expectFit("normal Text Size")
@@ -524,8 +536,8 @@ do -- nothing saved
     expectEqual("nothing saved, title" .. at, game.title(), title)
     expectEqual("nothing saved, best session" .. at, game.top(), EMPTY_TOP)
     expectEqual("nothing saved, rows" .. at, game.rows(), "")
-    expectEqual("nothing saved, sentence" .. at, game.sentence(), NOTHING_SAVED)
     expectEqual("nothing saved, what is left out" .. at, game.leftOut(), LEFT_OUT)
+    expectEqual("nothing saved, place of the words" .. at, game.wordsPlace(), scale == 1 and "114 114" or "141 141")
     expectEqual("nothing saved, size" .. at, game.size(), size)
     game.expectFit("nothing saved" .. at)
   end
@@ -549,12 +561,68 @@ for name, case in pairs({
     expectEqual("nothing to compare" .. at, game.top(), nothingToCompare(case[2]))
     expectEqual("nothing to compare, first rows" .. at, game.rows():sub(1, #case[4]), case[4])
     assert(not game.rows():find("%%"), "a row has a bar" .. at)
-    expectEqual("nothing to compare, sentence" .. at, game.sentence(), "")
     expectEqual("nothing to compare, what is left out" .. at, game.leftOut(), #case[3] < 5 and LEFT_OUT or "")
     expectEqual("nothing to compare, height" .. at, game.GoblinHubXPHistory.height, scale == 1 and 372 or 538)
-    expectEqual("nothing to compare, places of the lines" .. at, game.notePlaces(), "0 0, 0 0")
+    -- In the middle between 28 and the end of the facts, which is at 84, or at 130 with 200%
+    expectEqual("nothing to compare, places of the lines" .. at, game.notePlaces(), scale == 1 and "48 69" or "64 104")
     game.expectFit("nothing to compare" .. at)
   end
+end
+
+-- What stands on top follows each Reset and each deletion at once, and the height of the window never changes.
+do
+  local game = open({})
+  local function expectTop(name, top, rows)
+    expectEqual(name .. ", top", game.top(), top)
+    expectEqual(name .. ", rows", select(2, game.rows():gsub("[^\n]+", "")), rows)
+    expectEqual(name .. ", height", game.GoblinHubXPHistory.height, 372)
+    expectEqual(name .. ", what is left out", game.leftOut(), rows < 5 and LEFT_OUT or "")
+    game.expectFit(name)
+  end
+  local function delete(row)
+    game.askToDelete(row)
+    game.box.press("Delete")
+  end
+  expectTop("nothing saved", EMPTY_TOP, 0)
+  game.press("Reset")
+  expectTop("the first session", "6,000" .. ONLY_ONE, 1)
+  expectEqual("places of the lines beside the number", game.notePlaces(), "62 77") -- those of zone and facts
+  delete(1)
+  expectTop("none again", EMPTY_TOP, 0)
+
+  local function newShort() return newEntry(21, "Tanaris", 300, "Anna", 500, 23, 23) end
+  game = open({ newEntry(23, "Felwood", 3600, "Anna", 9000, 23, 23),
+    newEntry(22, "Duskwood", 3600, "Anna", 7000, 23, 23), newShort() })
+  local FELWOOD = "9,000 | Felwood | 12/23/26 01:00:00 Level 23 Anna |  |  | light"
+  expectTop("two of three are compared", FELWOOD, 3)
+  delete(2)
+  expectTop("one of two is compared", FELWOOD, 2) -- so it is not the only session
+  delete(1)
+  expectTop("only a short one is left", nothingToCompare("levels 21-23"), 1)
+  delete(1)
+  expectTop("nothing is left", EMPTY_TOP, 0)
+
+  game = open({ newEntry(23, "Felwood", 3600, "Anna", 9000, 23, 23), newShort() })
+  delete(2)
+  expectTop("the short one goes first", "9,000" .. ONLY_ONE, 1)
+  game.reachLevel(26) -- now the only one is too far away to be compared
+  expectTop("the only one is not compared any more", nothingToCompare("levels 24-26"), 1)
+end
+
+-- With so high letters that the sentence about what is not saved has no room below the words, it goes, and the words
+-- stand in the middle of the whole room.
+do
+  FONT_HEIGHTS.GameFontHighlightSmall = 40
+  local game = open({})
+  for scale, leftOut in ipairs({ LEFT_OUT, "" }) do
+    game.setScale(scale)
+    expectEqual("what is left out with high letters at " .. scale, game.leftOut(), leftOut)
+    expectEqual("the words with high letters at " .. scale, game.top(), EMPTY_TOP)
+    local above, below = game.wordsPlace():match("^(%S+) (%S+)$")
+    assert(above == below and tonumber(above) >= 0, "the words are not in the middle: " .. game.wordsPlace())
+    game.expectFit("high letters at " .. scale)
+  end
+  FONT_HEIGHTS.GameFontHighlightSmall = 10
 end
 
 do -- the second line is the widest part, and only while it is shown
@@ -591,8 +659,7 @@ end
 -- The number itself: rounded as in the tracker, 1,234,567 is 1,230,000. The tooltip has it in full.
 do
   local game = open({ newEntry(1, "Duskwood", 3600, "Anna", 1234567, 22, 23) })
-  expectEqual("a very large amount", game.top(),
-    "1,230,000 | Duskwood | 12/01/26 01:00:00 Level 22-23 Anna |  |  | light")
+  expectEqual("a very large amount", game.top(), "1,230,000" .. ONLY_ONE)
   game.point(1)
   assert(game.tooltip():find("Total: 1,234,567", 1, true), "the tooltip rounds")
 end
@@ -958,7 +1025,6 @@ do
   end
   expectEqual("last entry deleted", #entries, 0)
   expectEqual("last entry deleted, best session", game.top(), EMPTY_TOP)
-  expectEqual("last entry deleted, sentence", game.sentence(), NOTHING_SAVED)
 end
 
 do -- the last compared one is deleted
@@ -969,7 +1035,6 @@ do -- the last compared one is deleted
   game.box.press("Delete")
   expectEqual("the last compared one is deleted", game.top(), nothingToCompare("levels 21-23"))
   expectEqual("the last compared one is deleted, rows", game.rows(), LINES[1])
-  expectEqual("the last compared one is deleted, sentence", game.sentence(), "")
 end
 
 for _, answer in ipairs({ "Cancel", "Escape" }) do
@@ -1234,7 +1299,6 @@ do -- "The best session falls out"
   game.reachLevel(25)
   expectEqual("nothing is left to compare", game.top(), nothingToCompare("levels 23-25"))
   expectList("nothing is left to compare", "no bar", "no bar", "no bar")
-  expectEqual("nothing is left to compare, sentence", game.sentence(), "")
 end
 
 do -- "While the game asks"
@@ -1267,8 +1331,7 @@ do -- the highest level, and a level that comes while it is closed
   local game = open({ newEntry(21, "Silithus", 3600, "Anna", 30000, 57, 58) }, { level = 59, session = false })
   game.reachLevel(60)
   expectEqual("the highest level, title", game.title(), "Best XP per Hour, Levels 58-60")
-  expectEqual("the highest level, best session", game.top(),
-    "30,000 | Silithus | 12/21/26 01:00:00 Level 57-58 Anna |  |  | light")
+  expectEqual("the highest level, best session", game.top(), "30,000" .. ONLY_ONE)
 
   game = open(savedEntries())
   game.close()

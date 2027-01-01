@@ -376,6 +376,10 @@ local function playHistory(game, language)
     { "one session of 1 XP", { newEntry(1, "Al", NEAR_60, nil, OPEN) } },
     { "one session of 100 hours, in a dungeon", { newEntry(12345, "Thornwick", NEAR_60, 100 * 3600, DUNGEON) } },
     { "one session of 8,888,888 XP, with a dungeon", { newEntry(8888888, "Grimhollow", NEAR_60, nil, PLUS, VISIT) } },
+    { "two sessions, one is compared", {
+      newEntry(12345, "Al", NEAR_60, nil, OPEN), newEntry(888888, "Grimhollow", FAR, nil, DUNGEON),
+    } },
+    { "one session, not compared", { newEntry(888888, "Grimhollow", FAR, nil, DUNGEON) } },
     { "four sessions", {
       newEntry(888888, "Al", FAR, nil, PLUS, RAID_VISIT), newEntry(12345, "Grimhollow", NEAR_60, nil, DUNGEON),
       newEntry(1, "Thornwick", { 59, 59 }, 60, OPEN), newEntry(8888888, "Al", { 60, 60 }, nil, DUNGEON),

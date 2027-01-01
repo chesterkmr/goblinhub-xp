@@ -213,6 +213,7 @@ end
 --   nothing.
 -- top, bottom: both lines together stand in the middle between these, from the upper edge of the content
 -- room: how wide each may be. right: as for ns.fitNumber
+-- Returns how high both lines are together, nothing without a pair.
 function ns.drawWords(window, pair, top, bottom, room, right)
   local words = window.words
   words.fadeIn:Stop()
@@ -247,6 +248,7 @@ function ns.drawWords(window, pair, top, bottom, room, right)
   if second then
     second:SetPoint("CENTER", window.content, "TOP", right or 0, -top - firstHeight - secondHeight / 2)
   end
+  return firstHeight + secondHeight
 end
 
 -- Lets the words come softly. For a click that has brought them, after the drawing, which ends this motion.
@@ -289,6 +291,7 @@ end
 -- Places the list between its two lines.
 -- rowWidth: of what stands in a row. rowHeight: without fractions, because the list rounds its own height. rowCount:
 -- how many rows are in sight. top: of the upper line, from the upper edge of the content
+-- Sets the field listEnd, where the list ends, from there too: for what stands in the place of the rows.
 -- Returns where the lower line ends.
 function ns.layOutList(window, rowWidth, rowHeight, rowCount, top)
   local content, list = window.content, window.list
@@ -301,6 +304,7 @@ function ns.layOutList(window, rowWidth, rowHeight, rowCount, top)
   list:SetSize(rowWidth + 2 * sizes.ROW_OVERHANG, listHeight)
   list:SetPoint("TOPLEFT", content, "TOPLEFT", -sizes.ROW_OVERHANG, -top)
   top = top + listHeight
+  window.listEnd = top
   window.lowerLine:SetSize(width, THIN_LINE_HEIGHT)
   window.lowerLine:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -top)
   return top + THIN_LINE_HEIGHT

@@ -380,14 +380,11 @@ function spacing.describeHistory(game, window)
       end
     end
   end
-  -- Those in the middle of the list come first, then those on top.
-  for index, name in ipairs({ "the sentence", "the first line without a best session" }) do
-    local text = spacing.findAll(game, function(object)
-      return object.font == "GoblinHubXPFontHighlight" and object.parent == content
-    end)[index]
-    parts.add(text, "note", name, nil, { isCentered = true })
-  end
-  for index, name in ipairs({ "what is left out", "the second line without a best session" }) do
+  parts.add(spacing.findAll(game, function(object)
+    return object.font == "GoblinHubXPFontNormal" and object.parent == content and not rawget(object, "front")
+  end)[1], "note", "the first line beside the only session", nil, { isCentered = true })
+  -- The one in the place of the rows comes first, then the one on top.
+  for index, name in ipairs({ "what is left out", "the second line beside the only session" }) do
     local text = spacing.findAll(game, function(object)
       return object.font == "GoblinHubXPFontHighlightSmall" and object.parent == content
     end)[index]
