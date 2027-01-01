@@ -1,8 +1,9 @@
 -- This file is the same in all GoblinHub addons that have it.
 --
 -- A tracker: a window with a session, in a large and in a small form. Its bar, its buttons, the counted time and what
--- it says about a session, how both forms are laid out, how the window opens, closes and comes back after a login, and
--- the two lines in the chat about a session that is paused or that was saved at a dungeon.
+-- it says about a session, the words in the place of the number and the gray rows while there is none, how both forms
+-- are laid out, how the window opens, closes and comes back after a login, and the two lines in the chat about a
+-- session that is paused or that was saved at a dungeon.
 -- What is counted, and the rows, are in the file of the tracker.
 
 local _, ns = ...
@@ -25,14 +26,20 @@ local GAP_BEFORE_PAUSED = 8
 local PLAY_SIZE, PLAY_OVERHANG, GAP_AFTER_PLAY = 32, 6, 12 -- its art leaves the overhang empty on the left
 local GAP_BESIDE_NUMBER = 8 -- to that button, and as much on the other side
 local NUMBER_SECONDS = 10 -- how long the number stays as it is while no amount changes
+-- Of a row without a session: how bright its icon and the border of that are, and the alpha of its amounts
+local RESTING_ICON, RESTING_BORDER, RESTING_AMOUNT = 0.5, 0.35, 0.7
 
-ns.FIRST_MINUTE = "Shown after one minute."
+ns.FIRST_MINUTE = "Your rate shows after one minute."
 -- Before every other note of a tracker: that another dungeon has ended and saved the last session, for as many counted
 -- seconds, and that a click on "Start" does the same with a paused one. If there was nothing to save, the reason from
 -- AFTER_RESET stands in place of the first for as long.
 ns.LAST_SAVED, ns.LAST_SAVED_SECONDS = "Your last session was saved.", 300
 ns.START_SAVES = "Start saves this session first."
-ns.NO_SESSION = "No session"
+-- In the place of the number while there is none. Without a session they say what became of the last one, and if Reset
+-- has saved nothing, why not, by what the function says that makes the entry.
+ns.FIRST_MINUTE_WORDS = "First minute"
+ns.NO_SESSION, ns.SESSION_SAVED, ns.NOT_SAVED = "No session", "Session saved", "Not saved"
+ns.WHY_NOT_SAVED = { tooShort = "It was under one minute.", nothing = "Nothing was counted." }
 ns.LEFT_OUT = "Sessions under a minute or with nothing counted aren't saved."
 ns.AFTER_RESET = { -- saved, or the reason why not, by what the function says that makes the entry
   saved = "Saved to the history.",
@@ -197,14 +204,11 @@ function ns.createSessionWindow(name, title)
   return window
 end
 
-local function getClockHeight()
-  return ns.scale(sizes.ROW_TEXT) + sizes.NUMBER_PADDING
-end
-
--- Returns the height of the line in the field secondLine, which is that of the time, or 0 while the window shows none.
+-- Returns the height of the room for the line in the field secondLine, which is that of the time, or 0 for no room.
+-- Goes by the field hasSecondLine, which the window sets, and not by whether the line is shown: it is hidden while
+-- there is no number above it, and that must not change the size of the window.
 function ns.getSecondLineHeight(window)
-  local line = window.secondLine
-  return line and line:IsShown() and getClockHeight() or 0
+  return window.hasSecondLine and ns.getTimeHeight() or 0
 end
 
 -- Returns the text that gives the time its room: from 100 hours on it has a digit more, from 1,000 on another one.
@@ -214,9 +218,11 @@ local function getClockModel(session, now)
 end
 
 -- Shows the parts of the present form and places everything from the title bar down to the note line, for both forms,
--- between number and time also the second line if there is one.
+-- between number and time also the second line if there is room for one.
 -- Widens the content if the small form needs more, so that both are equally wide.
--- Sets the field numberRoom, how wide the number may be, and clockModel, a text as wide as the room for the time.
+-- Sets the field numberRoom, how wide the number may be, and clockModel, a text as wide as the room for the time. For
+-- ns.drawNumber also numberEnd, where number and second line end, timeEnd, where the time ends, and rowsTop, which this
+-- returns too.
 -- session: nil without one. now: as Sessions.lua takes it
 -- Returns where the rows begin, from the upper edge of the content.
 function ns.layOutTop(window, widths, session, now)
@@ -237,7 +243,8 @@ function ns.layOutTop(window, widths, session, now)
   -- The button is only in the small form, but like this the number keeps its height when the form changes.
   window.numberRoom = widths.content - 2 * (PLAY_SIZE - PLAY_OVERHANG + GAP_BESIDE_NUMBER)
 
-  local numberHeight, secondHeight, clockHeight = ns.getNumberHeight(), ns.getSecondLineHeight(window), getClockHeight()
+  local numberHeight, secondHeight = ns.getNumberHeight(), ns.getSecondLineHeight(window)
+  local clockHeight = ns.getTimeHeight()
   local height = numberHeight + secondHeight + clockHeight
   local top = sizes.GAP_ABOVE_NUMBER
   window.playButton:SetPoint("LEFT", content, "TOPLEFT", -PLAY_OVERHANG, -top - height / 2)
@@ -250,13 +257,16 @@ function ns.layOutTop(window, widths, session, now)
     window.secondLine:SetPoint("TOP", content, "TOP", 0, -top)
     top = top + secondHeight
   end
+  window.numberEnd = top
   window.clockBox:SetSize(clockWidth, clockHeight)
   window.clockBox:SetPoint("TOP", content, "TOP", 0, -top)
   top = top + clockHeight
+  window.timeEnd = top
 
   window.barBox:SetSize(widths.content + 2 * BAR_BOX_OVERHANG, BAR_BOX_HEIGHT)
   window.barBox:SetPoint("TOP", content, "TOP", 0, -top)
-  return top + BAR_BOX_HEIGHT + ns.getNoteHeight() + GAP_ABOVE_ROWS
+  window.rowsTop = top + BAR_BOX_HEIGHT + ns.getNoteHeight() + GAP_ABOVE_ROWS
+  return window.rowsTop
 end
 
 -- Places everything from the divider down to the buttons and gives the window the size of its present form. Its top
@@ -279,7 +289,7 @@ function ns.layOutBottom(window, rows, widths, top)
   window.fullHeight = sizes.TITLE_BAR_HEIGHT + top + sizes.PADDING_BOTTOM
   if window.state.isSmall then
     top = math.max(
-      sizes.GAP_ABOVE_NUMBER + ns.getNumberHeight() + ns.getSecondLineHeight(window) + getClockHeight(),
+      sizes.GAP_ABOVE_NUMBER + ns.getNumberHeight() + ns.getSecondLineHeight(window) + ns.getTimeHeight(),
       MIN_SMALL_HEIGHT - sizes.TITLE_BAR_HEIGHT - sizes.PADDING_BOTTOM
     )
   end
@@ -328,6 +338,61 @@ function ns.drawSession(window, session, onTick, startsNew, playHint)
   return isPaused
 end
 
+-- Writes the number, or in its place the words that say why there is none. Also shows what is there only with a
+-- session: the time and, in a window with the field barRests, the bar. Their room stays, so the window keeps its size.
+-- Call this after ns.drawSession, and in both forms after ns.layOutTop.
+-- text: of the number, nil without one. pair: what stands there then, as ns.drawWords takes it
+function ns.drawNumber(window, text, pair)
+  local hasSession = window.session ~= nil
+  window.number:SetShown(text ~= nil)
+  -- An empty text, so that no old amount comes back when the window is measured anew
+  ns.fitNumber(window, text or "", window.numberRoom)
+  window.clockBox:SetShown(hasSession)
+  window.barBox:SetShown(hasSession or not window.barRests)
+
+  local bottom = window.timeEnd
+  if hasSession then
+    bottom = window.numberEnd
+  elseif window.barRests and not window.state.isSmall then
+    bottom = window.rowsTop
+  end
+  ns.drawWords(window, not text and pair or nil, sizes.GAP_ABOVE_NUMBER, bottom, window.numberRoom)
+end
+
+-- The rows without a session
+
+-- Gives the icon of a row a border of this color. Nobody else may color it, because the row keeps the color for the
+-- time after it was gray.
+function ns.colorBorder(row, color)
+  row.borderColor = color
+  row.border:SetVertexColor(color.r, color.g, color.b)
+end
+
+-- Makes name and icon of a row gray and its amounts a little pale, or gives them their colors back. What the row says
+-- stays. isResting: true without a session
+function ns.restRow(row, isResting)
+  row.name:SetFontObject(isResting and "GoblinHubXPFontDisable" or "GoblinHubXPFontNormal")
+  local brightness = isResting and RESTING_ICON or 1
+  row.icon:SetDesaturated(isResting)
+  row.icon:SetVertexColor(brightness, brightness, brightness)
+  local color = row.borderColor -- nil for a row without an icon
+  if isResting then
+    row.border:SetVertexColor(RESTING_BORDER, RESTING_BORDER, RESTING_BORDER)
+  elseif color then
+    row.border:SetVertexColor(color.r, color.g, color.b)
+  end
+  for _, column in ipairs(row.columns) do
+    row[column]:SetAlpha(isResting and RESTING_AMOUNT or 1)
+  end
+end
+
+-- Empties the columns of a row that has no amount to show, not even one that is missing.
+function ns.clearRow(row)
+  for _, column in ipairs(row.columns) do
+    row[column]:SetText("")
+  end
+end
+
 -- Writes the counted time. Returns its tens, nil without a session: the number is worked out anew when they change.
 -- Whoever compares them does not miss one, as a late tick would miss a multiple of 10.
 -- layOut: measures the window and places everything in it. Called first if the time has a digit more than there is room
@@ -351,10 +416,11 @@ end
 -- measureAndDraw: runs when the window appears or changes its form, and for another Text Size, for that also while the
 -- window is closed.
 -- writeDetails: writes the tooltip of the small form. Must not change the session.
+-- hasDetails: returns whether that tooltip has anything to say, left out if it always has
 -- Returns the function that opens and closes the window, for the command and the minimap, and the one for when lines or
 -- rows have come or gone, which measures and draws the open window anew in its place.
 -- window.state: what ns.openAsLeft brings back after a login or a reload.
-function ns.connectWindow(window, measureAndDraw, writeDetails)
+function ns.connectWindow(window, measureAndDraw, writeDetails, hasDetails)
   window.state = {} -- until the saved one is there
   local function toggle()
     -- Only here, where the player acts. OnShow and OnHide also run when the whole interface is hidden.
@@ -401,7 +467,9 @@ function ns.connectWindow(window, measureAndDraw, writeDetails)
   end)
 
   local function hangOnWindow(frame) return ns.hangTooltip(frame, window) end
-  ns.addTooltip(window, hangOnWindow, writeDetails, function() return window.state.isSmall end)
+  ns.addTooltip(window, hangOnWindow, writeDetails, function()
+    return window.state.isSmall and (not hasDetails or hasDetails())
+  end)
   ns.addTooltip(window.playButton, hangOnWindow, function()
     GameTooltip_SetTitle(GameTooltip, window.playHint or window.mainButton:GetText()) -- both buttons do the same
   end, function()

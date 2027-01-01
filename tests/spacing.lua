@@ -20,6 +20,7 @@ local MIDDLE_TOLERANCE = 0.5 -- of the time, because its box is rounded up
 local NEAR = {
   ["number play"] = 8, ["play time"] = 12, ["paused time"] = 8,
   ["play secondWord"] = 8, ["play secondSum"] = 8, -- the line "Auction" is beside the button too
+  ["play words"] = 8, ["play wordsSum"] = 8, -- and what stands in the place of the number
   ["main reset"] = 8, ["history reset"] = 16, ["history main"] = 16,
   ["icon icon"] = 4, ["listIcon listIcon"] = 4,
   ["X amount"] = 1.9, ["X bar"] = 2, ["X fact"] = 10,
@@ -35,10 +36,11 @@ local BESIDE = {
   -- "3 new" above the list: from its arrow to its text, and to the first head as from a name to its value
   ["arrow newWord"] = 5, ["head newWord"] = 12,
 }
--- the same, but times the Text Size: from the word "Auction" to its sum in the line below the number, and in the list
--- of loot from a name to its count
-local BESIDE_TIMES_SIZE = { ["secondSum secondWord"] = 6, ["count listName"] = 4 }
+-- the same, but times the Text Size: from the word "Auction" to its sum in the line below the number, from a sum to
+-- "per hour", and in the list of loot from a name to its count
+local BESIDE_TIMES_SIZE = { ["secondSum secondWord"] = 6, ["perHour wordsSum"] = 6, ["count listName"] = 4 }
 local SCALES = { small = 0.8571, medium = 1, large = 1.1429, extraLarge = 1.4286, huge = 1.7143, gigantic = 2 }
+spacing.SCALES = SCALES -- by the word for each Text Size
 -- and in two lines, one above the other:
 local LINE_TO_LINE = 3
 -- from a text or a sum to a picture that does not stand in its line: the sign of a dungeon with its dark rim, the
@@ -153,6 +155,8 @@ spacing.LANGUAGES = {
 -- Returns what tells how many lines a text has, and how wide the widest of them is, nil for one without a width.
 function spacing.addTexts(Own, getLineHeight)
   function Own:SetWordWrap(wraps) self.staysInLine = not wraps end
+  -- With 0 a text is as wide as its words again: Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.lua:481
+  function Own:SetWidth(width) self.width = not (self.font and width == 0) and width or nil end
   local function getLines(text)
     local height, lines, right, widest = getLineHeight(text), 1, 0, 0
     if not text.width then return 1 end
@@ -217,6 +221,17 @@ local AMOUNT_NAMES = {
   largerCoin = "the larger coins of a row", smallerCoin = "the smaller coins of a row", amount = "the amount of a row",
 }
 
+-- The words in the place of the number, which every window has: a line, and below it a sentence or an amount with "per
+-- hour", each in the middle of the content
+function spacing.addWords(parts, window)
+  local pair = window.words
+  local amount = pair.amount
+  parts.add(pair.first, "words", "the words in the place of the number", nil, { isCentered = true })
+  parts.add(pair.sentence, "words", "the sentence below these words", nil, { isCentered = true })
+  parts.add(amount.sum, "wordsSum", "the amount below these words", amount)
+  parts.add(amount.perHour, "perHour", '"per hour"', amount, { isCentered = true, startsAt = parts[#parts] })
+end
+
 function spacing.describeTracker(game, window)
   local parts = spacing.newParts()
   parts.add(window.title, "title", "the title")
@@ -224,6 +239,7 @@ function spacing.describeTracker(game, window)
     sideMargin = CORNER_MARGIN })
   parts.add(window.sizeButton, "corner", "the red arrow", nil, { margin = CORNER_MARGIN, sideMargin = CORNER_MARGIN })
   parts.add(window.number, "number", "the number", nil, { isCentered = true })
+  spacing.addWords(parts, window)
   local second = rawget(window, "secondLine")
   if second then
     parts.add(second.name, "secondWord", '"Auction" below the number', second)
@@ -296,6 +312,7 @@ function spacing.describeHistory(game, window)
   local content = window.content
   parts.add(window.title, "title", "the title")
   parts.add(window.number, "number", "the number", nil, { isCentered = true })
+  spacing.addWords(parts, window)
   parts.known[window.light] = true
   for _, object in ipairs(spacing.findAll(game, function(object) return isIn(object, window) end)) do
     if object.template == "UIPanelCloseButtonDefaultAnchors" then
@@ -445,6 +462,7 @@ local function look(game, window, part)
       local word = measureWord(text)
       local width = widest or word.width * height
       part.middle, part.left, part.right = middle, middle - width / 2, middle + width / 2
+      if part.startsAt then part.middle = (part.startsAt.left + part.right) / 2 end
       part.finish = nil -- a word in the place of a sum
       part.top = (place.top + place.bottom) / 2 - (lines - 1) * height / 2 - TEXT_ABOVE * height
       part.bottom = (place.top + place.bottom) / 2 + (lines - 1) * height / 2

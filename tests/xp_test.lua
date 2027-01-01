@@ -24,7 +24,7 @@ local FONT_HEIGHTS = {
   GameFontHighlightSmall = 10, GameFontDisable = 12, NumberFontNormalRight = 14,
 }
 
-local FIRST_MINUTE = "Shown after one minute."
+local FIRST_MINUTE = "Your rate shows after one minute."
 local SAVED, TOO_SHORT = "Saved to the history.", "Not saved: under one minute."
 local NOTHING_COUNTED, TOO_LITTLE = "Not saved: nothing was counted.", "Not saved: under 1 XP per hour."
 -- XP per hour, time, time to the next level, rested XP, Kills, Quests, Other, Total
@@ -798,7 +798,7 @@ do
   game.setScale(2)
   expectEqual("height with a higher small font at 200%", game.GoblinHubXPTracker.height, 451 + 10)
   FONT_HEIGHTS.GameFontHighlightSmall = 40
-  expectEqual("width with a wide note", open().GoblinHubXPTracker.width, 32 + #NOTHING_COUNTED * 20) -- the longest one
+  expectEqual("width with a wide note", open().GoblinHubXPTracker.width, 32 + #FIRST_MINUTE * 20) -- the longest one
   FONT_HEIGHTS.GameFontHighlightSmall = 10
 end
 for _, text in ipairs({ FIRST_MINUTE, SAVED, TOO_SHORT, NOTHING_COUNTED, TOO_LITTLE }) do

@@ -1,7 +1,8 @@
 -- This file is the same in all GoblinHub addons that have it.
 --
--- What every window of the addon has alike: its frame, its title and the number on top, the parts of a window with a
--- list, dragging it, where it opens until the player has dragged it, and the way back there.
+-- What every window of the addon has alike: its frame, its title and the number on top, the words that stand there
+-- while there is no number, the parts of a window with a list, dragging it, where it opens until the player has dragged
+-- it, and the way back there.
 -- Never hand these functions a frame of the game.
 
 local _, ns = ...
@@ -12,11 +13,43 @@ local PADDING_LEFT, PADDING_RIGHT = 18, 14
 local TITLE_TEXT = 12
 local THIN_LINE_HEIGHT = 8 -- above and below a list
 
+-- Of the words in the place of the number: the first line, and below it a short sentence, a longer one, or what stands
+-- behind an amount
+local WORDS_TEXT, SENTENCE_TEXT, LONG_SENTENCE_TEXT, PER_HOUR_TEXT = 18, 10, 12, 12
+local GAP_BEFORE_PER_HOUR = 6 -- times the Text Size
+local WORDS_SECONDS = 0.2 -- how long they take to come after a click
+local PER_HOUR = "per hour"
+
 -- Of the windows that the player can drag, until that happens
 local FIRST_PLACE = 16 -- from the left edge of the screen
 local GAP_BETWEEN_WINDOWS = 8
 
--- Returns the hidden frame with its parts in the fields title, content, light and number.
+-- Returns the frame for the words in the place of the number, hidden, see ns.drawWords. Its texts are in the fields
+-- first and sentence, and sum and perHour in amount. Its own alpha stays 1, so the words are there also if fadeIn does
+-- not run.
+local function createWords(content)
+  local words = CreateFrame("Frame", nil, content)
+  words:SetAllPoints(content)
+  words:Hide()
+  words.first = words:CreateFontString(nil, "ARTWORK", "GoblinHubXPFontHighlight")
+  words.sentence = words:CreateFontString(nil, "ARTWORK", "GoblinHubXPFontHighlightSmall")
+  local amount = CreateFrame("Frame", nil, words)
+  words.amount = amount
+  amount.sum = amount:CreateFontString(nil, "ARTWORK", "GoblinHubXPFontNumber")
+  amount.perHour = amount:CreateFontString(nil, "ARTWORK", "GoblinHubXPFontHighlight")
+  amount.perHour:SetPoint("RIGHT", amount, "RIGHT", 0, 0)
+  amount.perHour:SetText(PER_HOUR)
+
+  words.fadeIn = words:CreateAnimationGroup()
+  local fade = words.fadeIn:CreateAnimation("Alpha")
+  fade:SetFromAlpha(0)
+  fade:SetToAlpha(1)
+  fade:SetDuration(WORDS_SECONDS)
+  fade:SetSmoothing("OUT")
+  return words
+end
+
+-- Returns the hidden frame with its parts in the fields title, content, light, number and words.
 -- Each window places its light and its number itself.
 function ns.createWindow(name, title)
   local window = CreateFrame("Frame", name, UIParent, "DefaultPanelFlatTemplate")
@@ -40,6 +73,7 @@ function ns.createWindow(name, title)
   window.light = window.content:CreateTexture(nil, "BACKGROUND")
   window.light:SetAtlas("UI-Character-Info-ItemLevel-Bounce")
   window.number = window.content:CreateFontString(nil, "ARTWORK", "NumberFontNormalLarge")
+  window.words = createWords(window.content)
   return window
 end
 
@@ -115,6 +149,11 @@ function ns.getNumberHeight()
   return ns.scale(sizes.NUMBER_TEXT) + sizes.NUMBER_PADDING
 end
 
+-- Of the line of the time in a tracker, and of the line below the words in the place of the number
+function ns.getTimeHeight()
+  return ns.scale(sizes.ROW_TEXT) + sizes.NUMBER_PADDING
+end
+
 -- The fonts of title and number do not follow the Text Size by themselves.
 function ns.fitTexts(window)
   window.title:SetFontHeight(ns.getTitleHeight())
@@ -135,6 +174,84 @@ function ns.fitNumber(window, text, room, right)
   number:SetText(text)
   ns.hangSum(number, height, "CENTER", window.content, "TOP", right or 0,
     -sizes.GAP_ABOVE_NUMBER - ns.getNumberHeight() / 2)
+end
+
+-- Words in the place of the number
+
+-- Writes a text that stays in one line. Its letters get lower if it is wider than the room.
+local function fitLine(fontString, text, textSize, room)
+  local height = ns.scale(textSize)
+  fontString:SetFontHeight(height)
+  local width = ns.measureWidest(fontString, { text })
+  if width > room then
+    fontString:SetFontHeight(height * room / width)
+  end
+  fontString:SetText(text)
+end
+
+-- Writes the sum in front of "per hour" and makes their frame as wide as both are drawn, so that they stand together
+-- in its middle. If they are wider than the room, the letters of both get lower alike.
+local function fillAmount(amount, text, room)
+  local sumHeight, perHourHeight, gap = ns.scale(sizes.ROW_TEXT), ns.scale(PER_HOUR_TEXT), ns.scale(GAP_BEFORE_PER_HOUR)
+  amount.perHour:SetFontHeight(perHourHeight)
+  amount.sum:SetFontHeight(sumHeight)
+  local width = ns.measureSums(amount.sum, sumHeight, { text }) + ns.measureWidest(amount.perHour, { PER_HOUR })
+  if width + gap > room then
+    local factor = (room - gap) / width
+    sumHeight, width = sumHeight * factor, width * factor
+    amount.perHour:SetFontHeight(perHourHeight * factor)
+    amount.sum:SetFontHeight(sumHeight)
+  end
+  amount:SetWidth(width + gap)
+  amount.sum:SetText(text)
+  ns.hangSum(amount.sum, sumHeight, "LEFT", amount, "LEFT", 0, 0)
+end
+
+-- Shows words where the number would be, and below them one line that says more. Never moves or widens the window.
+-- pair: nil hides them. Its field words is the first line. Below it stands one of these: line, a short sentence; text,
+--   a longer one that wraps at the field width; sum, an amount as the client writes it, with "per hour" behind it; or
+--   nothing.
+-- top, bottom: both lines together stand in the middle between these, from the upper edge of the content
+-- room: how wide each may be. right: as for ns.fitNumber
+function ns.drawWords(window, pair, top, bottom, room, right)
+  local words = window.words
+  words.fadeIn:Stop()
+  words:SetShown(pair ~= nil)
+  if not pair then return end
+
+  local first, sentence, amount = words.first, words.sentence, words.amount
+  local firstHeight, secondHeight = ns.getNumberHeight(), 0
+  local second -- what stands below the first line
+  fitLine(first, pair.words, WORDS_TEXT, room)
+  if pair.sum then
+    second, secondHeight = amount, ns.getTimeHeight()
+    amount:SetHeight(secondHeight)
+    fillAmount(amount, pair.sum, room)
+  elseif pair.line then
+    second, secondHeight = sentence, ns.getTimeHeight()
+    sentence:SetFontObject("GoblinHubXPFontHighlightSmall")
+    sentence:SetWidth(0) -- as wide as its words
+    fitLine(sentence, pair.line, SENTENCE_TEXT, room)
+  elseif pair.text then
+    sentence:SetFontObject("GoblinHubXPFontHighlight")
+    sentence:SetFontHeight(ns.scale(LONG_SENTENCE_TEXT))
+    sentence:SetWidth(pair.width)
+    sentence:SetText(pair.text)
+    second, secondHeight = sentence, sentence:GetStringHeight()
+  end
+  amount:SetShown(second == amount)
+  sentence:SetShown(second == sentence)
+
+  top = (top + bottom - firstHeight - secondHeight) / 2
+  first:SetPoint("CENTER", window.content, "TOP", right or 0, -top - firstHeight / 2)
+  if second then
+    second:SetPoint("CENTER", window.content, "TOP", right or 0, -top - firstHeight - secondHeight / 2)
+  end
+end
+
+-- Lets the words come softly. For a click that has brought them, after the drawing, which ends this motion.
+function ns.playWords(window)
+  window.words.fadeIn:Restart()
 end
 
 -- What every window with a list has as well

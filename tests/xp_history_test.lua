@@ -1088,7 +1088,7 @@ do -- "Until the next Start", whatever happens to the entry
     expectEqual("what Reset told, after " .. step[1], game.note(), "Saved to the history.")
   end
   game.press("Start")
-  expectEqual("what Reset told, after Start", game.note(), "Shown after one minute.")
+  expectEqual("what Reset told, after Start", game.note(), "Your rate shows after one minute.")
 end
 
 do -- not worth saving, and saved while the history is closed

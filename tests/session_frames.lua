@@ -24,6 +24,20 @@ function standIns.clickPlay(window)
   button.scripts.OnClick(button, "LeftButton", false)
 end
 
+-- What stands in the place of the number: its words, and behind " / " the line below them. Nil while the number is
+-- there, and never both.
+function standIns.readWords(window)
+  local words = window.words
+  local amount, text = words.amount, words.first.text
+  assert(words:IsVisible() ~= window.number:IsVisible(), "the number and its words, or neither of them")
+  if not words:IsVisible() then return end
+  assert(window.number.text == "", "an old number can come back behind the words")
+  assert(not (words.sentence:IsVisible() and amount:IsVisible()), "two lines below the words")
+  if words.sentence:IsVisible() then text = text .. " / " .. words.sentence.text end
+  if amount:IsVisible() then text = text .. " / " .. amount.sum.text .. " " .. amount.perHour.text end
+  return text
+end
+
 -- Returns every text in sight below the title, so nothing of the large form may be among them, then the picture on the
 -- button and whether there is light. created: what newFrames returned.
 function standIns.readSmall(window, created)
