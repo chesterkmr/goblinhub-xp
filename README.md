@@ -29,7 +29,7 @@ If the window takes up too much room, click the arrow in its title bar. The smal
 
 The History button in the large window shows the saved sessions of all your characters, each named after the place where you spent the most time. Point at a session to see where its XP came from. The red X that appears deletes it, but asks you first.
 
-"Clear History" below the list deletes all saved sessions of all your characters. It asks you first and says how many, but there's no way back. Your current session, your settings and the history of GoblinHub Gold are kept.
+"Clear History" below the list deletes all saved sessions of all your characters. It asks you first and says how many, but there's no way back. Your current session, your settings and the gold history of GoldStacks are kept.
 
 At the top is your best session. It's picked from sessions of at least 10 minutes that ended at your present level or up to 2 levels below it, so it can change when you level up.
 
