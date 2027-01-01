@@ -7,6 +7,7 @@ After Reset, the tracker now shows what you've just saved: your XP per hour, and
 - These amounts stay until you press Start, delete that session, log in again or type `/reload`. How long the session took is in the history.
 - Reset in the small window is the round arrow on the right, just below the X. Like the one in the large window, it doesn't ask first.
 - "Clear History" in the history window deletes the saved sessions of all your characters. It asks first and says how many, but there's no way back. Your current session, your settings and the history of GoblinHub Gold are kept.
+- With a gamepad, you now have to select the box with the question before you can press Delete or Cancel, also after the red X of a single session. It's meant to keep a quick second press from deleting anything.
 - Without a session, the tracker says so in words instead of showing dashes, and so does an empty history.
 - The length of a saved session is now written as "42 Min" instead of a clock with seconds.
 - Both windows are darker, so the chat behind them hardly shows through.
