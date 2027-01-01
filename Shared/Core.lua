@@ -1,4 +1,4 @@
--- This file is the same in all GoblinHub addons that have it.
+-- This file is the same in all our addons that have it.
 --
 -- What every addon of ours needs, with a window or without: the saved tables, the Text Size of its texts, a line in the
 -- chat, its command, its entry in the game's addon list at the minimap, and the events of a file.

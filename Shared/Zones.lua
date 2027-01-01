@@ -1,4 +1,4 @@
--- This file is the same in all GoblinHub addons that have it.
+-- This file is the same in all our addons that have it.
 --
 -- Tells where the character is: the name, and whether it is an open zone, a dungeon, a raid or a battleground.
 -- The only file that asks the game for this. It draws nothing, keeps nothing and listens to nothing: whoever needs the

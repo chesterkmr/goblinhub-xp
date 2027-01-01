@@ -1,4 +1,4 @@
--- This file is the same in all GoblinHub addons that have it.
+-- This file is the same in all our addons that have it.
 --
 -- What every window of the addon has alike: its frame, its title and the number on top, the words that stand there
 -- while there is no number, the parts of a window with a list, dragging it, where it opens until the player has dragged

@@ -1,4 +1,4 @@
--- This file is the same in all GoblinHub addons that have it.
+-- This file is the same in all our addons that have it.
 --
 -- The window that both histories share: the best session on top, and below it every saved session of all characters,
 -- with pointing at a row, a click on it if the history has one, and deleting, or words while nothing is saved. At the

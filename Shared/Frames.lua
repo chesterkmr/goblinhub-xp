@@ -1,4 +1,4 @@
--- This file is the same in all GoblinHub addons that have it.
+-- This file is the same in all our addons that have it.
 --
 -- The parts of a row and what is drawn with them: icon, name and columns, the light strip behind it, the light of an
 -- amount that has grown, sums with coins as wide as the player sees them, and how much room a text needs. Also the

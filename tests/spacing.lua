@@ -1,4 +1,4 @@
--- This file is the same in all GoblinHub addons that have it.
+-- This file is the same in all our addons that have it.
 --
 -- For the tests that see to it that nothing collides in a tracker or a history: what these windows are made of, how
 -- wide the player sees each text, and the least distance between each two parts. All numbers are written out here, and

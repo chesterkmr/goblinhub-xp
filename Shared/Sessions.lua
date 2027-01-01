@@ -1,4 +1,4 @@
--- This file is the same in all GoblinHub addons that have it.
+-- This file is the same in all our addons that have it.
 --
 -- What the sessions of a gold and of an XP tracker have alike: the time that one counts and how much of it was spent in
 -- which zone, whether another dungeon ends it, an amount per hour, the history of the finished ones with the best of

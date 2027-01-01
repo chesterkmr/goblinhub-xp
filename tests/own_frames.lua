@@ -1,4 +1,4 @@
--- This file is the same in all GoblinHub addons that have it.
+-- This file is the same in all our addons that have it.
 --
 -- Stand-ins for the frames, textures and texts that the addon creates itself, for the tests that load its windows.
 -- They accept every call and remember what the tests look at. Also the game's shared tooltip and its timers, its boxes

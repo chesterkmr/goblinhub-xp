@@ -1,4 +1,4 @@
--- This file is the same in all GoblinHub addons that have it.
+-- This file is the same in all our addons that have it.
 --
 -- What more the tests of a session tracker and of its history need, added to the stand-ins of own_frames.lua: the small
 -- form of a tracker, the minimap for the button on its rim, the windows with a list and the mouse on their rows, the

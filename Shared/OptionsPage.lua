@@ -1,4 +1,4 @@
--- This file is the same in all GoblinHub addons that have it.
+-- This file is the same in all our addons that have it.
 --
 -- What our pages in the game's options have alike: a page with its button Defaults, the rows that settings are made of,
 -- the previews, the questions before something that cannot be taken back, the two rows that several addons have, "Text

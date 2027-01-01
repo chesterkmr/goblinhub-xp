@@ -1,5 +1,5 @@
 #!/bin/sh
-# This file is the same in all GoblinHub addons.
+# This file is the same in all our addons.
 #
 # Everything that has to pass before a change is finished. CI runs the same: sh tools/check.sh
 # The tests run three at once, or as many as JOBS says, the largest first, because those take longest. All of it runs at

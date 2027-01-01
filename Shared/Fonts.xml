@@ -1,5 +1,5 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-  <!-- This file is the same in all GoblinHub addons that have it.
+  <!-- This file is the same in all our addons that have it.
 
        The fonts of our windows. Letters, color and shadow come from the font of the game that each one inherits. None is
        marked canBeUserScaled, so the game's Text Scale leaves their height alone. ns.applyTextSize in Core.lua sets

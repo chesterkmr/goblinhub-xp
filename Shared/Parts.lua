@@ -1,4 +1,4 @@
--- This file is the same in all GoblinHub addons that have it.
+-- This file is the same in all our addons that have it.
 --
 -- What all that we show has in common, in a window or without one: its tooltips and where they hang, whether something
 -- of ours is being dragged, where a frame stands on the screen, and a round picture.

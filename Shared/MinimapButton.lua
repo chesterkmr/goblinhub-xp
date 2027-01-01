@@ -1,4 +1,4 @@
--- This file is the same in all GoblinHub addons that have it.
+-- This file is the same in all our addons that have it.
 --
 -- The round button on the rim of the game's minimap: how it looks, where it stands, how the player drags it along the
 -- rim, what its clicks do, where its tooltip hangs, the sign of a paused session on it, and the switch for it.

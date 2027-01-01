@@ -1,4 +1,4 @@
--- This file is the same in all GoblinHub addons that have it.
+-- This file is the same in all our addons that have it.
 --
 -- A tracker: a window with a session, in a large and in a small form. Its bar, its buttons, the counted time and what
 -- it says about a session, the words in the place of the number and the gray rows while there is none, how both forms

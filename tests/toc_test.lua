@@ -1,4 +1,4 @@
--- This file is the same in all GoblinHub addons that have it.
+-- This file is the same in all our addons that have it.
 --
 -- Run from the repo root: luajit tests/toc_test.lua
 -- Looks at the TOC of the addon and at everything that the game, or another addon, finds by a name. Fails if

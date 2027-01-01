@@ -1,5 +1,5 @@
 #!/bin/sh
-# This file is the same in all GoblinHub addons.
+# This file is the same in all our addons.
 #
 # Fails and names every file in this repo that is not on the list below, also one that is not committed yet:
 #   sh tools/files.sh
