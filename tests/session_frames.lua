@@ -8,9 +8,25 @@
 
 local standIns = ...
 
+-- What more our frames can do here: a button has a picture for when it is disabled, and a picture can lose its colors.
+local newFrames = standIns.newFrames
+function standIns.newFrames(...)
+  local created, Own, createFrame = newFrames(...)
+  local setDisabledTexture = Own.SetDisabledTexture
+  function Own:SetDisabledTexture(file)
+    setDisabledTexture(self, file)
+    self.disabledPicture = self.disabledPicture or self:CreateTexture()
+    self.disabledPicture:SetTexture(file)
+  end
+  function Own:GetDisabledTexture() return self.disabledPicture end
+  function Own:SetDesaturated(isDesaturated) self.isDesaturated = isDesaturated end
+  return created, Own, createFrame
+end
+
 -- The small form of a tracker
 
 local PLAY, PAUSE = "Interface\\Buttons\\UI-SpellbookIcon-NextPage-", "Interface\\TimeManager\\PauseButton"
+local RESET, LIGHT = "Interface\\TimeManager\\ResetButton", "Interface\\Buttons\\UI-Common-MouseHilight ADD"
 
 -- word: "Minimize" or "Maximize", what the arrow has to offer at this moment.
 function standIns.clickArrow(window, word)
@@ -21,6 +37,13 @@ end
 function standIns.clickPlay(window)
   local button = window.playButton
   assert(button:IsVisible() and not button.isDisabled, "the play button cannot be pressed")
+  button.scripts.OnClick(button, "LeftButton", false)
+end
+
+-- The round arrow at the right end
+function standIns.clickSmallReset(window)
+  local button = window.smallResetButton
+  assert(button:IsVisible() and not button.isDisabled, "Reset in the small form cannot be pressed")
   button.scripts.OnClick(button, "LeftButton", false)
 end
 
@@ -56,7 +79,7 @@ function standIns.readSmall(window, created)
   local button = window.playButton
   assert(button:IsVisible(), "no play button in the small form")
   assert(button.disabledArt == PLAY .. "Disabled", "art of the play button while it is disabled")
-  assert(button.highlight == "Interface\\Buttons\\UI-Common-MouseHilight ADD", "the play button under the mouse")
+  assert(button.highlight == LIGHT, "the play button under the mouse")
   local pressed = button.pushed.file .. " " .. button.pushed.tint
   if button.art == PAUSE then
     assert(pressed == PAUSE .. " 0.6 0.6 0.6", "the pause button while it is pressed")
@@ -67,16 +90,27 @@ function standIns.readSmall(window, created)
   end
   if button.isDisabled then table.insert(parts, "disabled") end
   if window.light:IsVisible() then table.insert(parts, "light") end
+
+  -- Reset is always there, and gray whenever that of the large form is. So no state has to name it.
+  local reset = window.smallResetButton
+  assert(reset:IsVisible(), "no Reset in the small form")
+  assert(reset.isDisabled == window.resetButton.isDisabled, "Reset is not the same in both forms")
+  local disabled = reset.disabledPicture
+  assert(reset.art == RESET and reset.highlight == LIGHT, "Reset at rest and under the mouse")
+  assert(reset.pushed.file .. " " .. reset.pushed.tint == RESET .. " 0.6 0.6 0.6", "Reset while it is pressed")
+  assert(disabled.file .. " " .. disabled.tint == RESET .. " 0.5 0.5 0.5" and disabled.isDesaturated,
+    "Reset while it is disabled")
   return table.concat(parts, " | ")
 end
 
--- Of the box of the title, arrow, X, box of the clock, "Paused" and play button: left, top, width and height, from the
--- upper left corner of the window. The first four stand in both forms.
+-- Of the box of the title, arrow, X, box of the clock, "Paused", play button and Reset: left, top, width and height,
+-- from the upper left corner of the window. The first four stand in both forms.
 -- edgesOf: what addPlaces returned.
 function standIns.measureSmall(window, edgesOf)
   local places = {}
   for _, object in ipairs({
     window.TitleContainer, window.sizeButton, window.closeButton, window.clockBox, window.pausedWord, window.playButton,
+    window.smallResetButton,
   }) do
     local left, right, top, bottom = edgesOf(object)
     table.insert(places,

@@ -121,7 +121,6 @@ local function newGame(saved, arrival, fields, texts)
   function Own:SetAtlas(atlas) self.atlas = atlas end
   function Own:SetEnabled(enabled) self.isDisabled = not enabled end
   function Own:SetAlpha(alpha) self.alpha = alpha end
-  function Own:SetDesaturated(isDesaturated) self.isDesaturated = isDesaturated end
 
   -- A bar keeps its texture, and with it the mask, when it gets another atlas.
   function Own:GetStatusBarTexture()
@@ -368,6 +367,7 @@ local function newGame(saved, arrival, fields, texts)
   end
   function game.clickArrow(action) standIns.clickArrow(window, action) end
   function game.clickPlay() standIns.clickPlay(window) end
+  function game.clickSmallReset() standIns.clickSmallReset(window) end
   function game.close()
     window.closeButton.scripts.OnClick(window.closeButton, "LeftButton", false)
   end
@@ -382,7 +382,8 @@ local function newGame(saved, arrival, fields, texts)
   -- part: "window", "X", "play", "minimap" for the button there or, as standIns.clickArrow has it, the word of the
   -- arrow. Nothing: away from all.
   function game.pointAt(part)
-    local parts = { window = window, X = window.closeButton, play = window.playButton, minimap = minimapButton }
+    local parts = { window = window, X = window.closeButton, play = window.playButton, reset = window.smallResetButton,
+      minimap = minimapButton }
     moveMouse(part and (parts[part] or window.sizeButton[part .. "Button"]))
   end
   game.takeTooltip, game.updateTooltip = tooltip.take, tooltip.update
@@ -877,7 +878,7 @@ for name, expected in pairs({
   COVENANT_MISSIONS_XP_TO_LEVEL = 32 + 600 + 16 + 84, TUTORIAL_TITLE26 = 32 + 600 + 16 + 84,
   QUICKBUTTON_NAME_KILLS = 32 + 32 + 600 + 16 + 84, QUESTS_LABEL = 32 + 32 + 600 + 16 + 84,
   OTHER = 32 + 32 + 600 + 16 + 84, TOTAL = 32 + 32 + 600 + 16 + 84,
-  QUEUED_STATUS_SUSPENDED = 32 + 56 + 2 * (8 + 600), -- in the small form, beside the time
+  QUEUED_STATUS_SUSPENDED = 32 + 56 + 2 * (8 + 600 + 8 + 23), -- in the small form, between the time and Reset
   GUILD_RECRUITMENT_MAXLEVEL = 32 + 600 + 12,
 }) do
   local game = newGame(nil, "login", nil, { [name] = ("x"):rep(100) })
@@ -891,7 +892,7 @@ do
   game = open(nil, "login", nil, { QUEUED_STATUS_SUSPENDED = long })
   game.setScale(2)
   expectEqual("the word beside the time grows as the title does", game.GoblinHubXPTracker.width,
-    32 + 112 + 2 * (8 + 900))
+    32 + 112 + 2 * (8 + 900 + 8 + 23))
   game = open(nil, "login", nil, { GUILD_RECRUITMENT_MAXLEVEL = long })
   game.setScale(2)
   expectEqual("the word in the bar grows as the title does", game.GoblinHubXPTracker.width, 32 + 900 + 12)
@@ -3218,10 +3219,10 @@ for _, scale in ipairs({ 1, 2 }) do
   game = newGame(game.leave(), "login", { level = 60, xp = 0, xpMax = 0 })
   expectEqual("highest level, left open and small" .. at, game.small(), "Max Level | play | disabled")
 
-  -- The box of the title, arrow, X, the box of the clock, "Paused" and play button
+  -- The box of the title, arrow, X, the box of the clock, "Paused", play button and Reset
   expectEqual("places in the small form" .. at, places, scale == 1
-    and "58 1 142 0, 196 -3 28 28, 224 -3 28 28, 100 54 56 16, 164 56 36 12, 12 33 32 32"
-    or "58 1 262 0, 316 -3 28 28, 344 -3 28 28, 132 78 112 30, 252 84 54 18, 12 52 32 32")
+    and "58 1 142 0, 196 -3 28 28, 224 -3 28 28, 100 54 56 16, 164 56 36 12, 12 33 32 32, 215 37 24 24"
+    or "58 1 262 0, 316 -3 28 28, 344 -3 28 28, 132 78 112 30, 252 84 54 18, 12 52 32 32, 335 56 24 24")
 end
 
 do -- the highest level is reached while a session is paused and small
@@ -3269,7 +3270,7 @@ do
   game.setScale(0.8)
   expectEqual("never lower than the corners of the frame need", game.GoblinHubXPTracker.height, 80)
 end
-for letters, width in pairs({ [11] = SIZE_AT_200:match("%d+"), [20] = 32 + 112 + 2 * (8 + 180) }) do
+for letters, width in pairs({ [8] = SIZE_AT_200:match("%d+"), [20] = 32 + 112 + 2 * (8 + 180 + 8 + 23) }) do
   local game = open(nil, "login", nil, { QUEUED_STATUS_SUSPENDED = ("x"):rep(letters) })
   game.setScale(2)
   expectEqual(letters .. " letters for Paused, large", game.size(), width .. " 451")
@@ -3297,7 +3298,8 @@ do
 end
 
 -- "100 hours", in the moment when they are full, at 200%. A digit is 14 wide there, and "Paused" is so long here, 14
--- letters of 9, that time and word decide the width: 8 x 14 + 2 x (8 + 126) = 380 before and 14 more afterwards.
+-- letters of 9, that time and word decide the width, with 8 on both sides of the word and the 23 of Reset:
+-- 8 x 14 + 2 x (8 + 126 + 8 + 23) = 442 before and 14 more afterwards.
 for _, isSmall in ipairs({ false, true }) do
   local at = isSmall and ", small" or ", large"
   local height = isSmall and " 122" or " 451"
@@ -3309,9 +3311,9 @@ for _, isSmall in ipairs({ false, true }) do
   local corner = game.corner()
   if isSmall then game.clickArrow("Minimize") end
   game.wait(1)
-  expectEqual("99:59:59, size" .. at, game.size(), 32 + 380 .. height)
+  expectEqual("99:59:59, size" .. at, game.size(), 32 + 442 .. height)
   game.wait(1)
-  expectEqual("100 hours, size" .. at, game.size(), 32 + 394 .. height)
+  expectEqual("100 hours, size" .. at, game.size(), 32 + 456 .. height)
   expectEqual("100 hours, corner" .. at, game.corner(), corner)
   if not isSmall then game.clickArrow("Minimize") end
   game.clickPlay()
@@ -3319,7 +3321,7 @@ for _, isSmall in ipairs({ false, true }) do
   local _, timeRight = game.see("clock")
   local pausedLeft, pausedRight = game.see("paused")
   assert(pausedLeft - timeRight >= 8, "the time reaches Paused" .. at)
-  assert(pausedRight <= 18 + 394, "Paused stands out over the end" .. at)
+  assert(pausedRight + 8 <= 18 + 456 - 23, "Paused reaches Reset" .. at)
 end
 
 -- Counting goes on as in the large form, but nothing lights up.
@@ -3757,6 +3759,107 @@ do
   end
 end
 
+-- Reset in the small form
+
+local RESET_HINT = "Reset\nEnds the session and saves it to the history. (gold)\n"
+  .. "Sessions under a minute or with nothing counted aren't saved. (gold)"
+
+-- It does what Reset in the large form does: the same entry, the same saved tables, the same sounds, and the same words
+-- and rows afterwards. Also in a fight, and at the highest level, where a session can be reset but not resumed.
+for name, case in pairs({
+  ["running, with XP that waits for its name"] = { { runningSince = 7 }, gain = 50 },
+  ["paused"] = { {} },
+  ["the first minute"] = { { runningSince = 7, activeSeconds = 40 } },
+  ["nothing counted"] = { { kills = 0, quests = 0, other = 0 } },
+  ["under 1 XP per hour"] = { { activeSeconds = 2.5 * 3600, kills = 2, quests = 0, other = 0 } },
+  ["at the highest level"] = { { level = 60 }, level = 60 },
+  ["at the highest level, of the first minute"] = { { level = 60, activeSeconds = 40 }, level = 60 },
+}) do
+  for _, isInFight in ipairs({ false, true }) do
+    local at = (", %s%s"):format(name, isInFight and ", in a fight" or "")
+    local results = {}
+    for index, isSmall in ipairs({ false, true }) do
+      local fields = { startedAt = 5000, zone = "Westfall" }
+      for field, value in pairs(case[1]) do fields[field] = value end
+      local game = resume(fields, "reload", { rested = 600 })
+      if case.gain then game.gain(case.gain) end
+      game.options.isInFight = isInFight
+      if isSmall then game.clickArrow("Minimize") end
+      local sounds = #game.sounds
+      if isSmall then game.clickSmallReset() else game.press("Reset") end
+      local result = { table.concat(game.sounds, " ", sounds + 1), game.motion(), game.told(), #game.chat,
+        game.leftBehind(), tostring(game.GoblinHubXPTracker.smallResetButton.isDisabled) }
+      if isSmall then
+        expectEqual("the small form stays small" .. at, game.savedWindow(), "isOpen true, isSmall true")
+        expectEqual("whether it can be clicked once more" .. at, pcall(game.clickSmallReset), false)
+        expectEqual("whether the play button is disabled" .. at, game.GoblinHubXPTracker.playButton.isDisabled,
+          case.level == 60)
+        game.clickArrow("Maximize")
+      else
+        game.clickArrow("Minimize") -- so that both have saved the same about the window
+        game.clickArrow("Maximize")
+      end
+      for _, text in ipairs({ game.values(), game.words(), game.bar(), game.listens() }) do
+        table.insert(result, text)
+      end
+      table.insert(result, standIns.describe(game.leave()))
+      results[index] = table.concat(result, "\n")
+    end
+    expectEqual("Reset in the small form and in the large one" .. at, results[2], results[1])
+    expectEqual("its sound" .. at, results[1]:match("^[^\n]*"), "off")
+  end
+end
+
+do -- One tooltip at a time, and the click takes it away.
+  local game = resume({ runningSince = 7 }, "reload", { rested = 600 })
+  game.clickArrow("Minimize")
+  local function expectHint(name, part, expected)
+    game.pointAt(part)
+    game.updateTooltip()
+    expectEqual(name, game.tooltip(), expected)
+  end
+  local WINDOW_HINT = detailsOf("5 Min", "600", "6,000", "4,000", "1,500", "500")
+  expectHint("the mouse on the small window", "window", WINDOW_HINT)
+  expectHint("then on Reset", "reset", BELOW .. RESET_HINT)
+  expectHint("and back", "window", WINDOW_HINT)
+  game.pointAt("reset")
+  game.clickSmallReset()
+  expectEqual("the tooltip after the click", game.tooltip(), "")
+  game.updateTooltip()
+  expectEqual("the tooltip a moment after the click", game.tooltip(), "")
+  expectHint("on the gray button", "reset", "")
+  expectEqual("the window after the click", game.small(), "Session saved | 6,000 | per hour | play")
+
+  -- The highest level comes while the mouse is on it. The session stops, and Reset still works.
+  game = resume({ runningSince = 7, level = 59 }, "reload")
+  game.clickArrow("Minimize")
+  game.pointAt("reset")
+  game.reachLevel(0, 2000)
+  expectHint("at the highest level", "reset", BELOW .. RESET_HINT)
+  expectHint("on the play button at the highest level", "play", "")
+  game.pointAt("reset")
+  game.clickSmallReset()
+  expectEqual("the window after Reset at the highest level", game.small(),
+    "Session saved | 6,500 | per hour | play | disabled")
+  expectHint("on both gray buttons", "reset", "")
+end
+
+-- "123:45:07" in every Text Size, paused: time, "Paused" and Reset beside each other. How near they may come is in
+-- tests/window_spacing_test.lua.
+for scale = 1, 2, 0.25 do
+  local game = resume({ activeSeconds = 123 * 3600 + 45 * 60 + 7 })
+  game.setScale(scale)
+  game.clickArrow("Minimize")
+  expectEqual("long hours at " .. scale, game.small(), "48 | 123:45:07 | Paused | play")
+  local frame = game.GoblinHubXPTracker
+  local _, timeRight = game.see("clock")
+  local pausedLeft, pausedRight = game.see("paused")
+  assert(pausedLeft - timeRight >= 8, "the time reaches Paused at " .. scale)
+  assert(frame.smallResetButton:GetLeft() - frame:GetLeft() - pausedRight >= 8, "Paused reaches Reset at " .. scale)
+  game.clickSmallReset()
+  expectEqual("long hours after Reset at " .. scale, game.told(), savedWith("48"))
+end
+
 -- "Where a tooltip of a tracker hangs", on a screen of 1,365 by 768: below the window with 4 between, above it with 6
 -- and the 25 that the client keeps free, beside it with 4. The small window is 252 by 84. Each case: its left and its
 -- upper edge, width and height of the tooltip, and its place.
@@ -3830,7 +3933,7 @@ for ending, act in pairs({
   ["hiding the interface"] = function(game) game.showInterface(false) end,
 }) do
   for _, place in ipairs({
-    "large X", "large Minimize", "small X", "small Maximize", "small play", "small window",
+    "large X", "large Minimize", "small X", "small Maximize", "small play", "small reset", "small window",
   }) do
     local form, part = place:match("(%a+) (%a+)")
     for _, isTaken in ipairs({ false, true }) do

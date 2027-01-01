@@ -526,7 +526,8 @@ end
 window.mainButton:SetScript("OnClick", startOrPause)
 window.playButton:SetScript("OnClick", startOrPause)
 
-window.resetButton:SetScript("OnClick", function()
+-- Both buttons for Reset, that of the large form and that of the small one
+local function reset()
   local entry, reason = finish(GetTime())
   ns.keepEnd(window, entry and { entry = entry } or { why = ns.WHY_NOT_SAVED[reason] or WAS_TOO_LITTLE })
   PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
@@ -536,7 +537,9 @@ window.resetButton:SetScript("OnClick", function()
   if entry then
     ns.showSavedXP(entry) -- last, so that an error in the history window cannot disturb the tracker
   end
-end)
+end
+window.resetButton:SetScript("OnClick", reset)
+window.smallResetButton:SetScript("OnClick", reset)
 
 -- After the player has deleted this entry from the history. If its amounts stand in the tracker, they go at once.
 function ns.dropSavedXP(entry)

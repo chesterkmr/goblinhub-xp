@@ -317,6 +317,34 @@ local function playTracker(game, plain, language)
   game.hasPlayed = true
 end
 
+-- "Paused" has Reset beside it in the small form, whatever the time is, and the window is as wide as without it. At the
+-- highest level "Max Level" is there instead.
+-- times: in seconds. other: as spacing.expectNotWider takes it. most: how much wider it may be from 100 hours on
+-- Returns by how much it is wider at most.
+local LONG_TIMES = { 3600, 100 * 3600 - 1, 100 * 3600, 123 * 3600 + 45 * 60 + 7, 1000 * 3600 - 1 }
+local LONGEST_TIMES = { 1000 * 3600, unpack(LONG_TIMES) }
+local function playLongHours(game, times, other, most)
+  local parts, widest = spacing.describeTracker(game, game.xp), 0
+  for _, seconds in ipairs(times) do
+    for state, isRunning in pairs({ running = true, paused = false, ["at the highest level"] = false }) do
+      case.what = ("%d seconds, %s"):format(seconds, state)
+      for _, of in ipairs({ game, other }) do
+        of.character.level = state == "at the highest level" and 60 or 59
+        of.playSession(newSession(seconds, isRunning, { kills = XP_AMOUNTS[3] }))
+      end
+      for index, form in ipairs(FORMS) do
+        measure(game, game.xp, parts, ("the %s XP tracker"):format(form))
+        widest = math.max(widest, spacing.expectNotWider(game.xp, other.xp, seconds < 100 * 3600 and 0 or most))
+        for _, of in ipairs({ game, other }) do
+          standIns.clickArrow(of.xp, index == 1 and "Minimize" or "Maximize")
+        end
+      end
+    end
+  end
+  for _, of in ipairs({ game, other }) do of.character.level = 59 end
+  return widest
+end
+
 -- The first place leaves as much room as the window is wide itself, and 40, in each form and with the widest amount.
 local function playFirstPlace(game)
   local window = game.xp
@@ -386,15 +414,31 @@ end
 
 for _, language in ipairs(spacing.LANGUAGES) do
   local game, plain = newGame(language), newGame(language, true)
+  local other = newGame(spacing.withPausedWord(language, "i"))
   for _, size in ipairs(SIZES) do
-    game.setSize(size)
-    plain.setSize(size)
+    for _, of in ipairs({ game, plain, other }) do of.setSize(size) end
     case = { language = language.name, size = size }
     spacing.case = case
     playTracker(game, plain, language)
+    playLongHours(game, LONGEST_TIMES, other, 0)
     playFirstPlace(game)
     playHistory(game, language)
   end
+end
+
+-- A word for "Paused" as long as in Korean: four letters as wide as high, and a blank. Only with such a word and only
+-- from 100 hours on the window gets wider, by 6 at most up to 1,000 hours.
+do
+  local game = newGame(spacing.withPausedWord(spacing.LANGUAGES[1], "WWW M"))
+  local other = newGame(spacing.withPausedWord(spacing.LANGUAGES[1], "i"))
+  local widest = 0
+  for _, size in ipairs(SIZES) do
+    for _, of in ipairs({ game, other }) do of.setSize(size) end
+    case = { language = "a long word for Paused", size = size }
+    spacing.case = case
+    widest = math.max(widest, playLongHours(game, LONG_TIMES, other, 6))
+  end
+  assert(widest > 0, "the long word is not long enough to matter")
 end
 
 spacing.expectNoFaults({})

@@ -22,9 +22,11 @@ local GAP_ABOVE_DIVIDER, DIVIDER_HEIGHT, GAP_ABOVE_TOTAL = 6, 1, 1
 local USUAL_CLOCK = "00:00:00" -- there is always room for this. A longer time gets more, see ns.drawClock.
 local TITLE_LEFT, TITLE_RIGHT = 58, -52 -- room for two buttons, with the same middle as the template's 30 and -24
 local MIN_SMALL_HEIGHT = 80 -- of the window. The corners of the frame need that much.
-local GAP_BEFORE_PAUSED = 8
 local PLAY_SIZE, PLAY_OVERHANG, GAP_AFTER_PLAY = 32, 6, 12 -- its art leaves the overhang empty on the left
 local GAP_BESIDE_NUMBER = 8 -- to that button, and as much on the other side
+-- Reset in the small form, as large as the stopwatch of the game has it, and how far it reaches beyond the content
+local SMALL_RESET_SIZE, SMALL_RESET_OVERHANG = 24, 1
+local GAP_BESIDE_PAUSED = 8 -- to the time and to Reset
 local NUMBER_SECONDS = 10 -- how long the number stays as it is while no amount changes
 -- Of a row without a session: how bright its icon and the border of that are, and the alpha of its amounts
 local RESTING_ICON, RESTING_BORDER, RESTING_AMOUNT = 0.5, 0.35, 0.7
@@ -50,7 +52,9 @@ local GOES_ON, KEPT = "Your session keeps running.", "Your session is kept." -- 
 local REOPEN_WITH_BUTTON = "Reopen this window with its button at the minimap."
 local REOPEN_FROM_LIST = "Reopen this window from the game's addon list at the minimap." -- while that button is off
 local PLAY_ART, PAUSE_ART = "Interface\\Buttons\\UI-SpellbookIcon-NextPage-", "Interface\\TimeManager\\PauseButton"
-local PAUSE_PRESSED = 0.6 -- brightness, because the game has no picture of it pressed
+local RESET_ART = "Interface\\TimeManager\\ResetButton"
+local PRESSED, DISABLED = 0.6, 0.5 -- brightness of pause and Reset, because the game has only one picture of each
+local ENDS_SESSION = "Ends the session and saves it to the history."
 local SECONDS_BEFORE_CHAT = 3 -- after a login or a saved session, as the game waits before a line of its own
 local MIN_HOURS_ALONE, MAX_HOURS = 100, 999 -- from the first on minutes are left out, above the second it says "more"
 
@@ -151,8 +155,8 @@ function ns.setSwitch(button, isOpen)
 end
 
 -- Returns a window from ns.createWindow with more parts, in the fields closeButton, sizeButton, clockBox, clock, body,
--- barBox, note, divider, mainButton, resetButton, smallBody, playButton and pausedWord. The large form shows body, the
--- small one smallBody. The window sets what mainButton, resetButton and playButton do.
+-- barBox, note, divider, mainButton, resetButton, smallBody, playButton, smallResetButton and pausedWord. The large
+-- form shows body, the small one smallBody. The window sets what the four buttons do.
 function ns.createSessionWindow(name, title)
   local window = ns.createWindow(name, title)
   local content = window.content
@@ -182,7 +186,7 @@ function ns.createSessionWindow(name, title)
   -- Hooked, because the template has handlers of its own. Without a session the button is disabled and gets no OnEnter.
   window.resetButton:HookScript("OnEnter", function(button)
     GameTooltip:SetOwner(button, "ANCHOR_BOTTOMRIGHT") -- below the window, where it covers no amount
-    GameTooltip_SetTitle(GameTooltip, "Ends the session and saves it to the history.")
+    GameTooltip_SetTitle(GameTooltip, ENDS_SESSION)
     GameTooltip_AddNormalLine(GameTooltip, ns.LEFT_OUT)
     GameTooltip:Show()
   end)
@@ -195,8 +199,20 @@ function ns.createSessionWindow(name, title)
   window.playButton:SetSize(PLAY_SIZE, PLAY_SIZE)
   window.playButton:SetDisabledTexture(PLAY_ART .. "Disabled")
   window.playButton:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+
+  local smallReset = CreateFrame("Button", nil, window.smallBody)
+  window.smallResetButton = smallReset
+  smallReset:SetSize(SMALL_RESET_SIZE, SMALL_RESET_SIZE)
+  smallReset:SetNormalTexture(RESET_ART)
+  smallReset:SetPushedTexture(RESET_ART)
+  smallReset:GetPushedTexture():SetVertexColor(PRESSED, PRESSED, PRESSED)
+  smallReset:SetDisabledTexture(RESET_ART)
+  smallReset:GetDisabledTexture():SetDesaturated(true)
+  smallReset:GetDisabledTexture():SetVertexColor(DISABLED, DISABLED, DISABLED)
+  smallReset:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+
   window.pausedWord = window.smallBody:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  window.pausedWord:SetPoint("LEFT", window.clockBox, "RIGHT", GAP_BEFORE_PAUSED, 0)
+  window.pausedWord:SetPoint("LEFT", window.clockBox, "RIGHT", GAP_BESIDE_PAUSED, 0)
   window.pausedWord:SetText(QUEUED_STATUS_SUSPENDED)
   return window
 end
@@ -231,13 +247,16 @@ function ns.layOutTop(window, widths, session, now)
   window.clockModel = getClockModel(session, now)
   local clockWidth = ns.measureWidest(window.clock, { window.clockModel })
   window.pausedWord:SetFontHeight(ns.getTitleHeight())
-  -- The time stays in the middle, so each side of it needs room for the wider of button and word.
+  -- The time stays in the middle, so each side of it needs room for the wider of what stands there: the play button on
+  -- the left, "Paused" and Reset on the right.
   local sideWidth = math.max(
     PLAY_SIZE - PLAY_OVERHANG + GAP_AFTER_PLAY,
-    GAP_BEFORE_PAUSED + ns.measureWidest(window.pausedWord, { QUEUED_STATUS_SUSPENDED })
+    GAP_BESIDE_PAUSED + ns.measureWidest(window.pausedWord, { QUEUED_STATUS_SUSPENDED }) + GAP_BESIDE_PAUSED
+      + SMALL_RESET_SIZE - SMALL_RESET_OVERHANG
   )
   widths.content = math.max(widths.content, clockWidth + 2 * sideWidth)
-  -- The button is only in the small form, but like this the number keeps its height when the form changes.
+  -- Both buttons are only in the small form, but like this the number keeps its height when the form changes. The play
+  -- button is the wider one, and the number stands in the middle.
   window.numberRoom = widths.content - 2 * (PLAY_SIZE - PLAY_OVERHANG + GAP_BESIDE_NUMBER)
 
   local numberHeight, secondHeight = ns.getNumberHeight(), ns.getSecondLineHeight(window)
@@ -245,6 +264,7 @@ function ns.layOutTop(window, widths, session, now)
   local height = numberHeight + secondHeight + clockHeight
   local top = sizes.GAP_ABOVE_NUMBER
   window.playButton:SetPoint("LEFT", content, "TOPLEFT", -PLAY_OVERHANG, -top - height / 2)
+  window.smallResetButton:SetPoint("RIGHT", content, "TOPRIGHT", SMALL_RESET_OVERHANG, -top - height / 2)
   window.light:SetSize(widths.content, height + 2 * sizes.LIGHT_OVERHANG)
   window.light:SetPoint("TOP", content, "TOP", 0, sizes.LIGHT_OVERHANG - top)
   ns.fitNumber(window, window.number:GetText() or "", window.numberRoom)
@@ -317,12 +337,14 @@ function ns.drawSession(window, session, onTick, startsNew, playHint)
   window.mainButton:SetText(isRunning and PAUSE or isPaused and not startsNew and RESUME or START)
   window.playButton:SetNormalTexture(isRunning and PAUSE_ART or PLAY_ART .. "Up")
   window.playButton:SetPushedTexture(isRunning and PAUSE_ART or PLAY_ART .. "Down")
-  local brightness = isRunning and PAUSE_PRESSED or 1
+  local brightness = isRunning and PRESSED or 1
   window.playButton:GetPushedTexture():SetVertexColor(brightness, brightness, brightness)
   window.pausedWord:SetShown(isPaused)
-  window.resetButton:SetEnabled(session ~= nil)
-  if not session then
-    ns.hideTooltip(window.resetButton) -- a disabled button may get no OnLeave
+  for _, button in ipairs({ window.resetButton, window.smallResetButton }) do
+    button:SetEnabled(session ~= nil)
+    if not session then
+      ns.hideTooltip(button) -- a disabled button may get no OnLeave
+    end
   end
 
   setTicker(window, isRunning and onTick)
@@ -430,7 +452,7 @@ function ns.drawClock(window, session, now, layOut)
 end
 
 -- Lets the X of the window close it and its arrow make it small and large, lets the player drag it, and adds the
--- tooltips of X, arrow, play button and small form.
+-- tooltips of X, arrow, small form and its two buttons.
 -- measureAndDraw: runs when the window appears or changes its form, and for another Text Size, for that also while the
 -- window is closed.
 -- writeDetails: writes the tooltip of the small form. Must not change the session.
@@ -492,6 +514,14 @@ function ns.connectWindow(window, measureAndDraw, writeDetails, hasDetails)
     GameTooltip_SetTitle(GameTooltip, window.playHint or window.mainButton:GetText()) -- both buttons do the same
   end, function()
     return window.playButton:IsEnabled() -- at the highest level it gets disabled under the mouse
+  end)
+  -- It takes the mouse from the window, so the tooltip of that goes meanwhile.
+  ns.addTooltip(window.smallResetButton, hangOnWindow, function()
+    GameTooltip_SetTitle(GameTooltip, RESET)
+    GameTooltip_AddNormalLine(GameTooltip, ENDS_SESSION)
+    GameTooltip_AddNormalLine(GameTooltip, ns.LEFT_OUT)
+  end, function()
+    return window.smallResetButton:IsEnabled() -- the click disables it under the mouse
   end)
   ns.addTooltip(window.sizeButton.MinimizeButton, "ANCHOR_LEFT", function()
     GameTooltip_SetTitle(GameTooltip, HERO_TALENTS_COLLAPSE)

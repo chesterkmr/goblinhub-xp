@@ -677,9 +677,9 @@ do -- a page that is not in sight costs nothing
 end
 
 -- The tooltips that look for a place with room: while the game hides their size, and while something is dragged. Those
--- of the small tracker, on its number and on its play button.
+-- of the small tracker, on its number and on its two buttons.
 
-local PARTS = { "number", "playButton" }
+local PARTS = { "number", "playButton", "smallResetButton" }
 
 -- Opens the small tracker with a session, and the history. top: the upper edge of the tracker
 local function openSmall(top)

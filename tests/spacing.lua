@@ -21,6 +21,9 @@ local NEAR = {
   ["number play"] = 8, ["play time"] = 12, ["paused time"] = 8,
   ["play secondWord"] = 8, ["play secondSum"] = 8, -- the line "Auction" is beside the button too
   ["play words"] = 8, ["play wordsSum"] = 8, -- and what stands in the place of the number
+  -- Reset in the small form, at the other end, and the X and the arrow above it
+  ["number smallReset"] = 11, ["smallReset words"] = 11, ["smallReset wordsSum"] = 11, ["perHour smallReset"] = 11,
+  ["paused smallReset"] = 8, ["corner smallReset"] = 9,
   ["main reset"] = 8, ["history reset"] = 16, ["history main"] = 16,
   ["icon icon"] = 4, ["listIcon listIcon"] = 4,
   ["X amount"] = 1.9, ["X bar"] = 2, ["X fact"] = 10,
@@ -232,6 +235,28 @@ function spacing.addWords(parts, window)
   parts.add(amount.perHour, "perHour", '"per hour"', amount, { isCentered = true, startsAt = parts[#parts] })
 end
 
+-- Returns the same language with another word for "Paused".
+function spacing.withPausedWord(language, word)
+  local texts = { QUEUED_STATUS_SUSPENDED = word }
+  for name, text in pairs(language.texts) do texts[name] = texts[name] or text end
+  return setmetatable({ texts = texts }, { __index = language })
+end
+
+-- Stops the test if a tracker is wider than it would be without the button for Reset at the right end of its small
+-- form. Then time and "Paused" need the width of the time, and on each side of it 38 for the other button or 8 and the
+-- word.
+-- other: the same tracker with the same session, with a word for "Paused" that takes no room. So it has the width that
+-- everything else needs.
+-- most: how much wider it may be. Returns how much it is.
+function spacing.expectNotWider(window, other, most)
+  local clock = window.clock:GetUnboundedStringWidthForText((window.clock.text:gsub("%d", "0")))
+  local word = window.pausedWord:GetUnboundedStringWidthForText(window.pausedWord.text)
+  local before = math.max(other.width, 32 + math.ceil(clock) + 2 * math.max(38, 8 + math.ceil(word)))
+  assert(window.width - before <= most + TOLERANCE, ("%s: %g wide, and %g without Reset in the small form"):format(
+    spacing.getCaseName(), window.width, before))
+  return window.width - before
+end
+
 -- Returns how far the middles of the words and of what stands below them are from the upper edge of their window, nil
 -- for each that is not there.
 function spacing.findWords(window)
@@ -258,6 +283,7 @@ function spacing.describeTracker(game, window)
   end
   parts.add(window.clock, "time", "the time", nil, { isCentered = true, tolerance = MIDDLE_TOLERANCE })
   parts.add(window.playButton, "play", "the button of the small form")
+  parts.add(window.smallResetButton, "smallReset", "Reset in the small form")
   parts.add(window.pausedWord, "paused", '"Paused" beside the time')
   parts.add(window.barBox, "bar", "the bar", nil, { margin = BAR_BOX_MARGIN })
   parts.add(window.note, "note", "the note line", nil, { isCentered = true })
@@ -300,7 +326,10 @@ function spacing.describeTracker(game, window)
       parts.add(text, "time", "the word in place of the time", nil, { isCentered = true })
     end
   end
-  parts.known[window.light], parts.known[window.playButton.pushed] = true, true
+  parts.known[window.light] = true
+  for _, button in ipairs({ window.playButton, window.smallResetButton }) do -- their pictures lie in the same place
+    parts.known[button.pushed], parts.known[button.disabledPicture] = true, true
+  end
   parts.rightMargin = 14 -- from the end of the content to the edge of the window
   return parts
 end
