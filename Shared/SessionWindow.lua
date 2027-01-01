@@ -393,6 +393,25 @@ function ns.clearRow(row)
   end
 end
 
+-- What Reset leaves behind in the window, until the next Start: in its field ended, nil for nothing. Either the field
+-- entry, that of the history, and beside it the amounts of the session that an entry does not know apart, or the field
+-- why, the reason why nothing was saved. In no saved table, so that it is gone after a reload and no other character
+-- ever sees it. Only the next two functions write it.
+
+function ns.keepEnd(window, ended)
+  window.ended = ended
+end
+
+-- entry: one that was just deleted. Then this only does something if Reset has left that very entry, and not one with
+-- the same values. Left out at Start, which lets go of everything.
+-- Returns whether there was something to let go of.
+function ns.forgetEnd(window, entry)
+  local ended = window.ended
+  if not ended or entry and ended.entry ~= entry then return false end
+  window.ended = nil
+  return true
+end
+
 -- Writes the counted time. Returns its tens, nil without a session: the number is worked out anew when they change.
 -- Whoever compares them does not miss one, as a late tick would miss a multiple of 10.
 -- layOut: measures the window and places everything in it. Called first if the time has a digit more than there is room
