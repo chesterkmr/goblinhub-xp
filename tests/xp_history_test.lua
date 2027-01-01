@@ -56,15 +56,15 @@ local function savedEntries()
   }
 end
 local LINES = {
-  "Felwood | 31,600 | 12/23/26 01:00:00 Level 52 Thornwick | no bar",
-  "Duskwood | 14,000 | 12/22/26 01:00:00 Level 22-23 Mossbeard | gold 100%",
-  "Westfall | 7,000 | 12/22/26 02:03:04 Level 21 Mossbeard | gray 50%",
-  "Unknown | 3,500 | 12/21/26 01:00:00 Level 22 Mossbeard | gray 25%",
-  "Redridge Mountains | 11,400 | 12/20/26 00:09:59 Level 23 Mossbeard | no bar",
-  "Loch Modan | 5,000 | 12/19/26 01:00:00 Level 19-20 Mossbeard | no bar",
-  "Tanaris | 50 | 12/05/26 100:00:00 Level 23 Grimhollow | gray 3%",
+  "Felwood | 31,600 | 12/23/26 1 Hr Level 52 Thornwick | no bar",
+  "Duskwood | 14,000 | 12/22/26 1 Hr Level 22-23 Mossbeard | gold 100%",
+  "Westfall | 7,000 | 12/22/26 2 Hr 3 Min Level 21 Mossbeard | gray 50%",
+  "Unknown | 3,500 | 12/21/26 1 Hr Level 22 Mossbeard | gray 25%",
+  "Redridge Mountains | 11,400 | 12/20/26 9 Min Level 23 Mossbeard | no bar",
+  "Loch Modan | 5,000 | 12/19/26 1 Hr Level 19-20 Mossbeard | no bar",
+  "Tanaris | 50 | 12/05/26 100 Hr Level 23 Grimhollow | gray 3%",
 }
-local BEST = "14,000 | Duskwood | 12/22/26 01:00:00 Level 22-23 Mossbeard |  |  | light"
+local BEST = "14,000 | Duskwood | 12/22/26 1 Hr Level 22-23 Mossbeard |  |  | light"
 
 -- Logs in with a character of level 23 and a paused XP session of half an hour with 6,000 XP per hour, so that the XP
 -- tracker is open. entries: the saved XP sessions. options, each may be missing:
@@ -519,7 +519,7 @@ do
 
   game.setScale(2)
   -- The facts are the widest part: day, length, levels, character, room for the X.
-  expectEqual("size at 200%", game.size(), EDGES + 80 + 16 + 90 + 16 + 110 + 16 + 100 + 24 .. " 538")
+  expectEqual("size at 200%", game.size(), EDGES + 80 + 16 + #"2 Hr 3 Min" * 10 + 16 + 110 + 16 + 100 + 24 .. " 538")
   expectEqual("best session at 200%", game.top(), BEST)
   expectRows("rows at 200%", game, 1)
   game.expectFit("200%")
@@ -548,10 +548,10 @@ for name, case in pairs({
   ["only sessions of another character"] = { 5, "levels 3-5", {
     newEntry(22, "Felwood", 3600, "Thornwick", 30000, 52, 52),
     newEntry(21, "Tanaris", 3600, "Thornwick", 25000, 49, 50),
-  }, "Felwood | 30,000 | 12/22/26 01:00:00 Level 52 Thornwick | no bar\n"
-    .. "Tanaris | 25,000 | 12/21/26 01:00:00 Level 49-50 Thornwick | no bar" },
+  }, "Felwood | 30,000 | 12/22/26 1 Hr Level 52 Thornwick | no bar\n"
+    .. "Tanaris | 25,000 | 12/21/26 1 Hr Level 49-50 Thornwick | no bar" },
   ["the first session is short"] = { 23, "levels 21-23", { newEntry(21, "Duskwood", 300, "Anna", 500, 23, 23) },
-    "Duskwood | 6,000 | 12/21/26 00:05:00 Level 23 Anna | no bar" },
+    "Duskwood | 6,000 | 12/21/26 5 Min Level 23 Anna | no bar" },
   ["a new character"] = { 1, "level 1", savedEntries(), LINES[1] },
 }) do
   local game = open(case[3], { level = case[1] })
@@ -593,7 +593,7 @@ do
   local function newShort() return newEntry(21, "Tanaris", 300, "Anna", 500, 23, 23) end
   game = open({ newEntry(23, "Felwood", 3600, "Anna", 9000, 23, 23),
     newEntry(22, "Duskwood", 3600, "Anna", 7000, 23, 23), newShort() })
-  local FELWOOD = "9,000 | Felwood | 12/23/26 01:00:00 Level 23 Anna |  |  | light"
+  local FELWOOD = "9,000 | Felwood | 12/23/26 1 Hr Level 23 Anna |  |  | light"
   expectTop("two of three are compared", FELWOOD, 3)
   delete(2)
   expectTop("one of two is compared", FELWOOD, 2) -- so it is not the only session
@@ -633,15 +633,32 @@ do -- the second line is the widest part, and only while it is shown
     EDGES + #"It needs 10 minutes or more at levels 21-23." * 10 .. " 538")
   game.press("Reset") -- 6,000 XP per hour, and long enough
   expectEqual("the first one that is compared", game.top(),
-    "6,000 | Wetlands | 12/24/26 00:30:00 Level 22-23 Anna |  |  | light")
+    "6,000 | Wetlands | 12/24/26 30 Min Level 22-23 Anna |  |  | light")
   -- day, length, levels, character, room for the X
-  expectEqual("width without the two lines", game.size(), EDGES + 80 + 16 + 80 + 16 + 110 + 16 + 40 + 24 .. " 538")
+  expectEqual("width without the two lines", game.size(),
+    EDGES + 80 + 16 + #"30 Min" * 10 + 16 + 110 + 16 + 40 + 24 .. " 538")
+end
+
+-- The length stands in full minutes, rounded down, in words, in a row, and on top if the session is long enough to be
+-- compared. The last one only a damaged file has.
+for seconds, words in pairs({
+  [2579] = "42 Min", [60] = "1 Min", [3600] = "1 Hr", [4470] = "1 Hr 14 Min", [359999] = "99 Hr 59 Min",
+  [361200] = "100 Hr", [1e300] = "> 999 Hr",
+}) do
+  local game = open({ newEntry(21, "Westfall", seconds, "Anna", seconds * 10, 23, 23),
+    newEntry(20, "Duskwood", 3600, "Anna", 1, 23, 23) })
+  local expected = seconds >= 600 and words or "1 Hr"
+  expectEqual("the length on top", game.top():match("12/2%d/26 (.+) Level 23 Anna"), expected)
+  expectEqual("the length in a row", game.rows():match("12/21/26 (.-) Level"), words)
+  game.expectFit("a length of " .. words)
 end
 
 -- Every text counts for the width, also of an entry that is out of sight.
 for name, case in pairs({
   zone = { 60 * 6 + 16 + 5 * 7, newEntry(1, ("x"):rep(60), 3600, "Anna", 7000, 22, 23) },
-  character = { 40 + 8 + 40 + 8 + 55 + 8 + 60 * 5 + 24, newEntry(1, "Duskwood", 3600, ("x"):rep(60), 7000, 22, 23) },
+  character = {
+    40 + 8 + #"1 Hr" * 5 + 8 + 55 + 8 + 60 * 5 + 24, newEntry(1, "Duskwood", 3600, ("x"):rep(60), 7000, 22, 23),
+  },
   ["zone and an amount of 1,234,567"] = {
     50 * 6 + 16 + 9 * 7, newEntry(1, ("x"):rep(50), 100 * 3600, "Anna", 123456700, 22, 23),
   },
@@ -751,7 +768,7 @@ do -- "Levels gained in a pause", and "Zone changed during the session" and its 
   game.reachLevel(23)
   game.press("Reset")
   expectEqual("levels gained in a pause", game.rows(),
-    "Wetlands | 6,000 | 12/24/26 00:30:00 Level 19-20 Anna | no bar")
+    "Wetlands | 6,000 | 12/24/26 30 Min Level 19-20 Anna | no bar")
   expectEqual("levels gained in a pause, best session", game.top(), nothingToCompare("levels 21-23"))
 end
 
@@ -759,7 +776,7 @@ do -- "Another character is played"
   local game = open(savedEntries(), { level = 52 })
   expectEqual("another character, title", game.title(), "Best XP per Hour, Levels 50-52")
   expectEqual("another character, best session", game.top(),
-    "31,600 | Felwood | 12/23/26 01:00:00 Level 52 Thornwick |  |  | light")
+    "31,600 | Felwood | 12/23/26 1 Hr Level 52 Thornwick |  |  | light")
   expectEqual("another character, rows", (game.rows():gsub("| [^|\n]+%f[\n%z]", "|")),
     (table.concat(LINES, "\n", 1, 5):gsub("| [^|\n]+%f[\n%z]", "|")))
   expectEqual("another character, bars", select(2, game.rows():gsub("no bar", "")), 4)
@@ -769,7 +786,7 @@ end
 for _, startLevel in ipairs({ "text", "22", true, false, {} }) do -- a damaged file, or a session that came out of one
   local game = open({ newEntry(22, "Duskwood", 3600, "Mossbeard", 5000, startLevel, 23) })
   expectEqual("a damaged first level", game.rows(),
-    "Duskwood | 5,000 | 12/22/26 01:00:00 Level 23 Mossbeard | gold 100%")
+    "Duskwood | 5,000 | 12/22/26 1 Hr Level 23 Mossbeard | gold 100%")
 end
 
 do -- the oldest of many
@@ -778,7 +795,7 @@ do -- the oldest of many
   local game = open(entries)
   game.scroll(200)
   expectEqual("the oldest of 200", game.rows():match("[^\n]+$"),
-    "Tanaris | 5,000 | 12/01/26 01:00:00 Level 23 Anna | gray 50%")
+    "Tanaris | 5,000 | 12/01/26 1 Hr Level 23 Anna | gray 50%")
 end
 
 -- What the history leaves out
@@ -1015,10 +1032,10 @@ do
   game.box.press("Delete")
   expectEqual("delete one", zonesIn(entries), "Felwood, Tanaris")
   expectEqual("best session deleted, the next best one", game.top(),
-    "5,000 | Felwood | 12/23/26 01:00:00 Level 23 Anna |  |  | light")
+    "5,000 | Felwood | 12/23/26 1 Hr Level 23 Anna |  |  | light")
   expectEqual("best session deleted, rows", game.rows(),
-    "Felwood | 5,000 | 12/23/26 01:00:00 Level 23 Anna | gold 100%\n"
-      .. "Tanaris | 2,500 | 12/21/26 01:00:00 Level 22 Anna | gray 50%")
+    "Felwood | 5,000 | 12/23/26 1 Hr Level 23 Anna | gold 100%\n"
+      .. "Tanaris | 2,500 | 12/21/26 1 Hr Level 22 Anna | gray 50%")
   for _ = 1, 2 do
     game.askToDelete(1)
     game.box.press("Delete")
@@ -1113,13 +1130,13 @@ end
 
 -- Reset while it is open: the new entry stands on top and lights up, compared or not.
 for name, case in pairs({
-  compared = { {}, "Wetlands | 6,000 | 12/24/26 00:30:00 Level 22-23 Anna | gray 43%", BEST },
-  ["the new best one"] = { { kills = 6000 }, "Wetlands | 14,000 | 12/24/26 00:30:00 Level 22-23 Anna | gold 100%",
-    "14,000 | Wetlands | 12/24/26 00:30:00 Level 22-23 Anna |  |  | light" },
+  compared = { {}, "Wetlands | 6,000 | 12/24/26 30 Min Level 22-23 Anna | gray 43%", BEST },
+  ["the new best one"] = { { kills = 6000 }, "Wetlands | 14,000 | 12/24/26 30 Min Level 22-23 Anna | gold 100%",
+    "14,000 | Wetlands | 12/24/26 30 Min Level 22-23 Anna |  |  | light" },
   ["too short to be compared"] = { { activeSeconds = 120 },
-    "Wetlands | 90,000 | 12/24/26 00:02:00 Level 22-23 Anna | no bar", BEST },
+    "Wetlands | 90,000 | 12/24/26 2 Min Level 22-23 Anna | no bar", BEST },
   ["another level"] = { { startLevel = 19, level = 20 },
-    "Wetlands | 6,000 | 12/24/26 00:30:00 Level 19-20 Anna | no bar", BEST },
+    "Wetlands | 6,000 | 12/24/26 30 Min Level 19-20 Anna | no bar", BEST },
 }) do
   local game = open(savedEntries(), { session = case[1] })
   game.scroll(2)
@@ -1136,7 +1153,7 @@ do -- "History open": the session is saved because the player enters another dun
   game.instance = { "Scholomance", "party" }
   game.fire("ZONE_CHANGED_NEW_AREA")
   expectEqual("another dungeon while open", game.rows():match("^[^\n]+"),
-    "Wetlands | 6,000 | 12/24/26 00:30:00 Level 22-23 Anna | gray 43%")
+    "Wetlands | 6,000 | 12/24/26 30 Min Level 22-23 Anna | gray 43%")
   expectEqual("the entry of the last dungeon lights up", game.flashes(), "Wetlands")
   expectEqual("the last dungeon, best session", game.top(), BEST)
 end
@@ -1277,9 +1294,9 @@ do -- "The best session falls out"
   local function expectList(name, third, fourth, fifth)
     expectEqual(name .. ", distance", game.distance(2), 1.5)
     expectEqual(name .. ", rows", game.rows():match("Zone 3.-Zone 5[^\n]+"),
-      "Zone 3 | 20,000 | 12/21/26 01:00:00 Level 20 Anna | " .. third .. "\n"
-        .. "Zone 4 | 10,000 | 12/21/26 01:00:00 Level 21 Anna | " .. fourth .. "\n"
-        .. "Zone 5 | 5,000 | 12/21/26 01:00:00 Level 22 Anna | " .. fifth)
+      "Zone 3 | 20,000 | 12/21/26 1 Hr Level 20 Anna | " .. third .. "\n"
+        .. "Zone 4 | 10,000 | 12/21/26 1 Hr Level 21 Anna | " .. fourth .. "\n"
+        .. "Zone 5 | 5,000 | 12/21/26 1 Hr Level 22 Anna | " .. fifth)
     expectEqual(name .. ", zones", game.zones(), "Zone 2, Zone 3, Zone 4, Zone 5, Zone 6, Zone 7")
   end
   expectEqual("before the level, title", game.title(), "Best XP per Hour, Levels 20-22")
@@ -1289,7 +1306,7 @@ do -- "The best session falls out"
   game.reachLevel(23)
   expectEqual("the best session falls out, title", game.title(), "Best XP per Hour, Levels 21-23")
   expectEqual("the best session falls out", game.top(),
-    "10,000 | Zone 4 | 12/21/26 01:00:00 Level 21 Anna |  |  | light")
+    "10,000 | Zone 4 | 12/21/26 1 Hr Level 21 Anna |  |  | light")
   expectList("the best session falls out", "no bar", "gold 100%", "gray 50%")
   expectEqual("the best session falls out, left edge", game.place():match("^%d+"), corner)
   game.expectFit("the best session falls out")
@@ -1320,7 +1337,7 @@ do -- a new entry lights up, and Reset right after the level
   game.pass(60)
   game.press("Reset")
   expectEqual("Reset after a new level", game.rows():match("^[^\n]+"),
-    "Wetlands | 6,960 | 12/24/26 00:31:00 Level 22-24 Anna | gray 50%")
+    "Wetlands | 6,960 | 12/24/26 31 Min Level 22-24 Anna | gray 50%")
   expectEqual("Reset after a new level, lights up", game.flashes(), "Wetlands")
   game.reachLevel(25)
   expectEqual("a new level ends the light", game.flashes(), "")

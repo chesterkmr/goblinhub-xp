@@ -92,6 +92,7 @@ local function newGame(saved, arrival, fields, texts)
   local game = { sounds = {}, chat = {}, scale = saved and saved.scale or 1, texts = 0 }
   game.player, game.serverTime = "Anna", 5000 -- a test can change them at any time, and where the character is
   game.zone, game.instance = saved and saved.zone or "Duskwood", saved and saved.instance
+  if saved then game.groundLacks, game.failingPiece = saved.groundLacks, saved.failingPiece end
   local now = 1000
   local function getTime() return now end
   local after, callBack = standIns.newAfter(getTime)
@@ -254,6 +255,9 @@ local function newGame(saved, arrival, fields, texts)
       if game[frame]:IsUserPlaced() then places[frame] = { game[frame]:GetLeft(), game[frame]:GetTop() } end
     end
     return places
+  end
+  function game.checkGround()
+    standIns.checkGround(game, created, { "GoblinHubXPTracker", "GoblinHubXPHistory" })
   end
   function game.session() return globals.GoblinHubXPCharacterDB.session end
   function game.savedWindow() return standIns.listFields(globals.GoblinHubXPCharacterDB.window) end
@@ -4405,6 +4409,30 @@ do -- the history, dragged and closed
   expectForgotten("the history was closed", game)
   game.press("History")
   expectEqual("the history opened after the reset", describeOpen(game), "xp 308 550.5, history 568 550.5")
+end
+
+-- The ground of both windows, which no form, no Text Size, no amount and no closing touches again. If a later client
+-- lacks a piece of it, or does not let it have a color, each window opens all the same.
+for _, case in ipairs({
+  {}, { groundLacks = "Bg" }, { groundLacks = "BottomLeft" }, { groundLacks = "BottomRight" },
+  { groundLacks = "BottomEdge" }, { groundLacks = "TopSection" }, { failingPiece = "BottomLeft" },
+  { failingPiece = "TopSection" },
+}) do
+  local game = newGame(case)
+  if not case.failingPiece then game.checkGround() end
+  openInOrder(game, "xp history")
+  game.press("Start")
+  game.clickArrow("Minimize")
+  game.gain(100)
+  game.setScale(2)
+  game.clickArrow("Maximize")
+  game.press("Pause")
+  for _, name in ipairs({ "GoblinHubXPTracker", "GoblinHubXPHistory" }) do
+    expectEqual(name .. " is open", game[name]:IsVisible(), true)
+    game[name]:Hide()
+  end
+  game.type("")
+  if not case.failingPiece then game.checkGround() end
 end
 
 do -- whether anything was moved, one window after the other

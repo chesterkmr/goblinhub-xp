@@ -58,8 +58,9 @@ local function dayOf(entry)
   return ns.formatDay(entry.startedAt)
 end
 
+-- In words and without seconds, as the game writes a length. A clock beside a day would look like a time of day.
 local function lengthOf(entry)
-  return ns.formatClock(entry.seconds)
+  return ns.formatMinutes(math.floor(entry.seconds / SECONDS_PER_MINUTE))
 end
 
 local function widthOf(fontString, text)

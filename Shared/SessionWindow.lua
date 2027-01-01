@@ -91,7 +91,7 @@ function ns.createBar(barBox, level, atlas)
 end
 
 -- Not SecondsToClock: it leaves out whole days, so the clock would start again after 24 hours.
-function ns.formatClock(seconds)
+local function formatClock(seconds)
   seconds = math.floor(seconds)
   return HOURS_MINUTES_SECONDS:format(math.floor(seconds / 3600), math.floor(seconds / 60) % 60, seconds % 60)
 end
@@ -226,7 +226,7 @@ end
 
 -- Returns the text that gives the time its room: from 100 hours on it has a digit more, from 1,000 on another one.
 local function getClockModel(session, now)
-  local text = session and ns.formatClock(ns.getSeconds(session, now)):gsub("%d", "0") or USUAL_CLOCK
+  local text = session and formatClock(ns.getSeconds(session, now)):gsub("%d", "0") or USUAL_CLOCK
   return #text > #USUAL_CLOCK and text or USUAL_CLOCK
 end
 
@@ -447,7 +447,7 @@ function ns.drawClock(window, session, now, layOut)
     layOut()
   end
   local seconds = ns.getSeconds(session, now)
-  window.clock:SetText(ns.formatClock(seconds))
+  window.clock:SetText(formatClock(seconds))
   return math.floor(seconds / NUMBER_SECONDS)
 end
 

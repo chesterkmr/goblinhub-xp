@@ -13,6 +13,10 @@ local PADDING_LEFT, PADDING_RIGHT = 18, 14
 local TITLE_TEXT = 12
 local THIN_LINE_HEIGHT = 8 -- above and below a list
 
+-- The ground of a window, as red, green, blue and alpha: the tone of the game's own, but darker, and the world behind
+-- it is only a hint. On the game's a white line of the chat behind the window gets in the way of reading.
+local GROUND = { 0.086, 0.082, 0.09, 0.94 }
+
 -- Of the words in the place of the number: the first line, and below it a short sentence, a longer one, or what stands
 -- behind an amount
 local WORDS_TEXT, SENTENCE_TEXT, LONG_SENTENCE_TEXT, PER_HOUR_TEXT = 18, 10, 12, 12
@@ -49,6 +53,18 @@ local function createWords(content)
   return words
 end
 
+-- ground: the frame Bg of DefaultPanelFlatTemplate, Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.xml:404-437,
+-- 549-557. The game gives its four pieces another color with the same calls: Blizzard_SharedXML/PortraitFrame.lua:120.
+-- It is all of them or none, because with some of them there would be a seam.
+local function darken(ground)
+  local left, right, edge, top = ground.BottomLeft, ground.BottomRight, ground.BottomEdge, ground.TopSection
+  if not (left and right and edge and top) then return end
+  left:SetVertexColor(unpack(GROUND)) -- the rounded corners are art
+  right:SetVertexColor(unpack(GROUND))
+  edge:SetColorTexture(unpack(GROUND))
+  top:SetColorTexture(unpack(GROUND))
+end
+
 -- Returns the hidden frame with its parts in the fields title, content, light, number and words.
 -- Each window places its light and its number itself.
 function ns.createWindow(name, title)
@@ -60,6 +76,7 @@ function ns.createWindow(name, title)
   window:SetClampedToScreen(true)
   window:SetTitle(title)
   window:SetPoint("CENTER", UIParent, "CENTER", 0, 0) -- until it opens. Without an anchor it has no edges to ask for.
+  pcall(darken, window.Bg) -- if a later client has another ground, the window keeps that one and opens all the same
 
   -- The template hangs the title from the top, which is too low for larger text.
   window.title = window:GetTitleText()

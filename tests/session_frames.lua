@@ -8,10 +8,39 @@
 
 local standIns = ...
 
--- What more our frames can do here: a button has a picture for when it is disabled, and a picture can lose its colors.
+-- The four pieces of the ground of a window, and the call that gives each its color. With the other call the corners
+-- would lose their rounding, and a flat color could only get darker.
+-- Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.xml:404-437, PortraitFrame.lua:120-129
+local GROUND_CALLS = {
+  BottomLeft = "SetVertexColor", BottomRight = "SetVertexColor", BottomEdge = "SetColorTexture",
+  TopSection = "SetColorTexture",
+}
+
+-- What more our frames can do here: a button has a picture for when it is disabled, a picture can lose its colors, and
+-- a window has its ground.
+-- named: as for the newFrames of own_frames.lua. named.groundLacks is what a later client does not have: "Bg", or the
+-- name of one piece. named.failingPiece is the one that raises an error when it gets a color.
 local newFrames = standIns.newFrames
-function standIns.newFrames(...)
-  local created, Own, createFrame = newFrames(...)
+function standIns.newFrames(named)
+  local created, Own, createOwnFrame = newFrames(named)
+  local function createFrame(frameType, name, parent, template)
+    local frame = createOwnFrame(frameType, name, parent, template)
+    if template ~= "DefaultPanelFlatTemplate" then return frame end
+    frame.Bg = createOwnFrame("Frame", nil, frame, "FlatPanelBackgroundTemplate")
+    for piece, call in pairs(GROUND_CALLS) do
+      local texture = frame.Bg:CreateTexture()
+      texture.colors = {} -- each that it has got
+      for _, used in ipairs({ "SetVertexColor", "SetColorTexture" }) do
+        texture[used] = function(_, ...)
+          assert(used == call and piece ~= named.failingPiece, "the ground does not take this color")
+          table.insert(texture.colors, table.concat({ ... }, " "))
+        end
+      end
+      frame.Bg[piece] = named.groundLacks ~= piece and texture -- false where there is none
+    end
+    if named.groundLacks == "Bg" then frame.Bg = false end
+    return frame
+  end
   local setDisabledTexture = Own.SetDisabledTexture
   function Own:SetDisabledTexture(file)
     setDisabledTexture(self, file)
@@ -21,6 +50,27 @@ function standIns.newFrames(...)
   function Own:GetDisabledTexture() return self.disabledPicture end
   function Own:SetDesaturated(isDesaturated) self.isDesaturated = isDesaturated end
   return created, Own, createFrame
+end
+
+-- Every window of ours has the same dark ground in all four pieces, got it once, and nothing else has that color. If
+-- the client lacks a part of it, no piece has got any.
+-- created: what newFrames returned. names: of all windows of the addon. game: what newFrames got
+function standIns.checkGround(game, created, names)
+  local DARK, isOurs = "0.086 0.082 0.09 0.94", {}
+  for _, name in ipairs(names) do isOurs[game[name]] = true end
+  for _, object in ipairs(created) do
+    local isWindow = object.template == "DefaultPanelFlatTemplate"
+    assert(isWindow == (isOurs[object] or false), "a window that the test does not know, or one without the frame")
+    assert(object.color ~= DARK and object.tint ~= DARK, "something else has the color of the ground")
+    if isWindow and object.Bg then
+      for piece in pairs(GROUND_CALLS) do
+        local texture = object.Bg[piece]
+        local colors = texture and table.concat(texture.colors, ", ")
+        assert(not texture or colors == (game.groundLacks and "" or DARK),
+          ("the color of %s: %s"):format(piece, tostring(colors)))
+      end
+    end
+  end
 end
 
 -- The small form of a tracker
@@ -887,6 +937,7 @@ function standIns.newHistoryGlobals(createFrame, game)
 
   local questionGlobals, boxes = standIns.newQuestions()
   local globals = {
+    pcall = pcall, unpack = unpack, -- for the ground of a window
     DELETE = "Delete", CANCEL = "Cancel",
     CreateScrollBoxListLinearView = newView,
     ScrollUtil = { InitScrollBoxListWithScrollBar = initList },
