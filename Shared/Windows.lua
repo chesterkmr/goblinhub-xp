@@ -53,16 +53,23 @@ local function createWords(content)
   return words
 end
 
--- ground: the frame Bg of DefaultPanelFlatTemplate, Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.xml:404-437,
--- 549-557. The game gives its four pieces another color with the same calls: Blizzard_SharedXML/PortraitFrame.lua:120.
--- It is all of them or none, because with some of them there would be a seam.
-local function darken(ground)
-  local left, right, edge, top = ground.BottomLeft, ground.BottomRight, ground.BottomEdge, ground.TopSection
-  if not (left and right and edge and top) then return end
-  left:SetVertexColor(unpack(GROUND)) -- the rounded corners are art
-  right:SetVertexColor(unpack(GROUND))
-  edge:SetColorTexture(unpack(GROUND))
-  top:SetColorTexture(unpack(GROUND))
+-- Colors the four pieces of the ground, always in the same order, with the calls of the game itself:
+-- Blizzard_SharedXML/PortraitFrame.lua:120-129.
+-- ground: the frame Bg of DefaultPanelFlatTemplate, Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.xml:404-437, 549
+local function colorGround(ground, ...)
+  ground.BottomLeft:SetVertexColor(...) -- the rounded corners are art
+  ground.BottomRight:SetVertexColor(...)
+  ground.BottomEdge:SetColorTexture(...)
+  ground.TopSection:SetColorTexture(...)
+end
+
+-- All four pieces get our color or none, because with some of them there would be a seam. If a later client lacks one
+-- or does not let it have a color, the pieces before that one get the color of the game back, and the window opens all
+-- the same.
+local function darken(window)
+  if not pcall(colorGround, window.Bg, unpack(GROUND)) then
+    pcall(function() colorGround(window.Bg, PANEL_BACKGROUND_COLOR:GetRGBA()) end)
+  end
 end
 
 -- Returns the hidden frame with its parts in the fields title, content, light, number and words.
@@ -76,7 +83,7 @@ function ns.createWindow(name, title)
   window:SetClampedToScreen(true)
   window:SetTitle(title)
   window:SetPoint("CENTER", UIParent, "CENTER", 0, 0) -- until it opens. Without an anchor it has no edges to ask for.
-  pcall(darken, window.Bg) -- if a later client has another ground, the window keeps that one and opens all the same
+  darken(window)
 
   -- The template hangs the title from the top, which is too low for larger text.
   window.title = window:GetTitleText()

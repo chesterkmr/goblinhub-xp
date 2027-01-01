@@ -3666,7 +3666,7 @@ end
 -- What Reset has left behind stays.
 for _, form in ipairs({ "large", "small", "closed" }) do
   for _, isReset in ipairs({ false, true }) do
-    local at = (", window %s, %s"):format(form, isReset and "after Reset" or "no session yet")
+    local at = (", window %s, %s"):format(form, isReset and "after Reset" or "without one before")
     local session = isReset and newSession({ level = 59 }) or nil
     local game = open({ character = { session = session } }, "login", { level = 59, rested = 100 })
     if isReset then game.press("Reset") end
@@ -3693,14 +3693,14 @@ do -- Nothing of one session is there after the next one, however that ends.
   game.gain(50)
   game.wait(60)
   game.press("Reset")
-  expectEqual("after a Reset that saved", game.leftBehind(), "60 seconds, 50")
+  expectEqual("after one minute and Reset", game.leftBehind(), "60 seconds, 50")
   game.press("Start")
   expectEqual("after the next Start", game.leftBehind(), "nothing")
   game.gain(50)
   game.wait(20)
   game.press("Reset")
-  expectResting("a second Reset", game, TOO_SHORT)
-  expectEqual("after the second Reset", game.leftBehind(), "It was under one minute.")
+  expectResting("after 20 seconds and Reset", game, TOO_SHORT)
+  expectEqual("what that leaves behind", game.leftBehind(), "It was under one minute.")
 
   -- The door of another dungeon, and a click on "Start" in a paused session there
   game.press("Start")
@@ -3923,7 +3923,7 @@ for name, case in pairs({
       table.insert(result, standIns.describe(game.leave()))
       results[index] = table.concat(result, "\n")
     end
-    expectEqual("Reset in the small form and in the large one" .. at, results[2], results[1])
+    expectEqual("both buttons for Reset" .. at, results[2], results[1])
     expectEqual("its sound" .. at, results[1]:match("^[^\n]*"), "off")
   end
 end
@@ -3968,7 +3968,7 @@ for scale = 1, 2, 0.25 do
   local game = resume({ activeSeconds = 123 * 3600 + 45 * 60 + 7 })
   game.setScale(scale)
   game.clickArrow("Minimize")
-  expectEqual("long hours at " .. scale, game.small(), "48 | 123:45:07 | Paused | play")
+  expectEqual("a time with nine signs at " .. scale, game.small(), "48 | 123:45:07 | Paused | play")
   local frame = game.GoblinHubXPTracker
   local _, timeRight = game.see("clock")
   local pausedLeft, pausedRight = game.see("paused")
@@ -4534,14 +4534,14 @@ do -- It stood at the lower edge of the screen when it was 26 lower, without its
 end
 
 -- The ground of both windows, which no form, no Text Size, no amount and no closing touches again. If a later client
--- lacks a piece of it, or does not let it have a color, each window opens all the same.
+-- lacks a piece of it, or does not let it have a color, each window opens all the same, and no piece is dark.
 for _, case in ipairs({
   {}, { groundLacks = "Bg" }, { groundLacks = "BottomLeft" }, { groundLacks = "BottomRight" },
   { groundLacks = "BottomEdge" }, { groundLacks = "TopSection" }, { failingPiece = "BottomLeft" },
-  { failingPiece = "TopSection" },
+  { failingPiece = "BottomRight" }, { failingPiece = "BottomEdge" }, { failingPiece = "TopSection" },
 }) do
   local game = newGame(case)
-  if not case.failingPiece then game.checkGround() end
+  game.checkGround()
   openInOrder(game, "xp history")
   game.press("Start")
   game.clickArrow("Minimize")
@@ -4554,7 +4554,7 @@ for _, case in ipairs({
     game[name]:Hide()
   end
   game.type("")
-  if not case.failingPiece then game.checkGround() end
+  game.checkGround()
 end
 
 do -- whether anything was moved, one window after the other

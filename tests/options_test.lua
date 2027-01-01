@@ -908,6 +908,7 @@ for name, case in pairs(QUESTIONS) do
   for _, flag in ipairs({ "fullScreenCover", "exclusive", "multiple" }) do
     expectEqual(flag .. " of " .. name, question[flag], nil)
   end
+  expectEqual("with a gamepad it answers at once, " .. name, question.skipGamepadAutoFocus, nil) -- it deletes nothing
 
   -- "Both questions"
   local other = name == "Defaults" and "Reset Position" or "Defaults"

@@ -246,7 +246,15 @@ local function newGame(entries, options)
   end
   game.box = boxes.GOBLINHUBXP_DELETE_SESSION
   standIns.addClearing(game, created, window, boxes)
-  function game.breakFunction(name) ns[name] = function() error("broken by the test") end end
+  -- From now on this function raises an error, and the list game.reported gets what the addon hands on of that.
+  -- look: runs before that
+  function game.breakFunction(name, look)
+    game.reported = {}
+    ns[name] = function()
+      look()
+      error("broken by the test")
+    end
+  end
   -- Everything that is saved but the history itself
   function game.saved() return standIns.describeOthers(globals.GoblinHubXPDB, globals.GoblinHubXPCharacterDB) end
   function game.type(text) slashCommands.GOBLINHUBXP(text) end
@@ -590,7 +598,7 @@ do
   end
   expectTop("nothing saved", EMPTY_TOP, 0)
   game.press("Reset")
-  expectTop("the first session", "6,000" .. ONLY_ONE, 1)
+  expectTop("one saved", "6,000" .. ONLY_ONE, 1)
   expectEqual("places of the lines beside the number", game.notePlaces(), "62 77") -- those of zone and facts
   delete(1)
   expectTop("none again", EMPTY_TOP, 0)
@@ -1033,6 +1041,7 @@ do
   local game = open(entries)
   game.askToDelete(2)
   expectEqual("the question", game.box.text, "Delete this session?\nWestfall, 12/22/26, 10,000 XP per hour")
+  expectEqual("with a gamepad it waits", game.box.question.skipGamepadAutoFocus, true)
   expectEqual("not deleted before the answer", zonesIn(entries), "Felwood, Westfall, Tanaris")
   game.box.press("Delete")
   expectEqual("delete one", zonesIn(entries), "Felwood, Tanaris")
@@ -1134,8 +1143,9 @@ do
     button1 = question.button1, button2 = question.button2, timeout = question.timeout, whileDead = question.whileDead,
     hideOnEscape = question.hideOnEscape, showAlert = question.showAlert,
     enter = tostring(question.enterClicksFirstButton), cover = tostring(question.fullScreenCover),
+    waitsForGamepad = question.skipGamepadAutoFocus,
   }), "button1 Delete, button2 Cancel, cover nil, enter nil, hideOnEscape true, showAlert true, timeout 0, "
-    .. "whileDead true")
+    .. "waitsForGamepad true, whileDead true")
   game.clearBox.press("Delete")
   expectEqual("the question after Delete", game.clearBox.isOpen, false)
   expectEqual("the button after Delete", game.clearButton:IsVisible(), false)
@@ -1169,7 +1179,7 @@ end
 
 -- What is saved while it asks stays. isAnew: whether the player asks once more
 for _, isAnew in ipairs({ false, true }) do
-  local at = isAnew and ", asked anew" or ""
+  local at = isAnew and ", after another click" or ""
   local entries = threeEntries()
   local game = open(entries)
   game.askToClear()
@@ -1230,19 +1240,26 @@ do -- The list is scrolled to its end, and begins at its top with what came mean
   expectEqual("the list is at its top", game.distance(1), 0)
 end
 
-do -- An error in the tracker: the history shows what is saved all the same, after a deletion of one and of all.
+do -- An error in the tracker, here at every session: the history has drawn itself before it comes, after a deletion of
+  -- one and of all, and it is handed on once.
   local entries = threeEntries()
+  for _ = 1, 40 do table.insert(entries, newEntry(1, "Ashenvale", 3600, "Anna", 1, 23, 23)) end
   local game = open(entries)
   game.press("Reset")
-  game.breakFunction("forgetEnd")
+  local calls, zones = 0, nil
+  game.breakFunction("forgetEnd", function()
+    calls = calls + 1
+    zones = zones or game.zones()
+  end)
   game.askToDelete(2)
-  expectEqual("one goes with an error", pcall(game.box.press, "Delete"), false)
-  expectEqual("what is saved after an error", zonesIn(entries), "Wetlands, Westfall, Tanaris")
-  expectEqual("what the rows say after an error", game.zones(), "Wetlands, Westfall, Tanaris")
-  game.askToClear()
-  expectEqual("all go with an error", pcall(game.clearBox.press, "Delete"), false)
+  game.box.press("Delete")
+  expectEqual("what the rows said when it came", zones, "Wetlands, Westfall, Tanaris, Ashenvale, Ashenvale")
+  expectEqual("what is saved after an error", zonesIn(entries):sub(1, 27), "Wetlands, Westfall, Tanaris")
+  expectEqual("one error handed on", #game.reported .. " " .. calls, "1 1")
+  game.clear()
   expectEqual("nothing is saved after an error", #entries, 0)
   expectEqual("the window after an error", game.top(), EMPTY_TOP)
+  expectEqual("one more of 43", #game.reported .. " " .. calls, "2 44")
 end
 
 do -- the place in the list

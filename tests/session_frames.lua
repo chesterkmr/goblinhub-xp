@@ -9,12 +9,13 @@
 local standIns = ...
 
 -- The four pieces of the ground of a window, and the call that gives each its color. With the other call the corners
--- would lose their rounding, and a flat color could only get darker.
+-- would lose their rounding, and a flat color could only get darker. Not seen in the game, only read:
 -- Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.xml:404-437, PortraitFrame.lua:120-129
 local GROUND_CALLS = {
   BottomLeft = "SetVertexColor", BottomRight = "SetVertexColor", BottomEdge = "SetColorTexture",
   TopSection = "SetColorTexture",
 }
+local GAME_GROUND = { 31 / 255, 30 / 255, 33 / 255, 0.8 } -- of the client's table GlobalColor
 
 -- What more our frames can do here: a button has a picture for when it is disabled, a picture can lose its colors, and
 -- a window has its ground.
@@ -53,10 +54,12 @@ function standIns.newFrames(named)
 end
 
 -- Every window of ours has the same dark ground in all four pieces, got it once, and nothing else has that color. If
--- the client lacks a part of it, no piece has got any.
+-- the client lacks a piece or does not let it have a color, each of the others has the color of the game.
 -- created: what newFrames returned. names: of all windows of the addon. game: what newFrames got
 function standIns.checkGround(game, created, names)
   local DARK, isOurs = "0.086 0.082 0.09 0.94", {}
+  local OF_GAME = DARK .. ", " .. table.concat(GAME_GROUND, " ") -- if it was dark already
+  local isWhole = not (game.groundLacks or game.failingPiece)
   for _, name in ipairs(names) do isOurs[game[name]] = true end
   for _, object in ipairs(created) do
     local isWindow = object.template == "DefaultPanelFlatTemplate"
@@ -65,9 +68,12 @@ function standIns.checkGround(game, created, names)
     if isWindow and object.Bg then
       for piece in pairs(GROUND_CALLS) do
         local texture = object.Bg[piece]
-        local colors = texture and table.concat(texture.colors, ", ")
-        assert(not texture or colors == (game.groundLacks and "" or DARK),
-          ("the color of %s: %s"):format(piece, tostring(colors)))
+        local colors = texture and table.concat(texture.colors, ", ") or ""
+        if isWhole then
+          assert(colors == DARK, ("the color of %s: %s"):format(piece, colors))
+        else
+          assert(colors == "" or colors == OF_GAME, ("the color of %s, a part of the ground: %s"):format(piece, colors))
+        end
       end
     end
   end
@@ -990,7 +996,16 @@ function standIns.newHistoryGlobals(createFrame, game)
 
   local questionGlobals, boxes = standIns.newQuestions()
   local globals = {
-    pcall = pcall, unpack = unpack, -- for the ground of a window
+    pcall = pcall, error = error, unpack = unpack, -- for the ground of a window, and so that no error stops others
+    PANEL_BACKGROUND_COLOR = { GetRGBA = function() return unpack(GAME_GROUND) end },
+    -- The game's, which gets the errors that the addon has caught and hands on. A test that expects some has the list
+    -- game.reported. Any other one stops.
+    geterrorhandler = function()
+      return function(message)
+        if not game.reported then error(message, 0) end
+        table.insert(game.reported, message)
+      end
+    end,
     BreakUpLargeNumbers = function(number)
       assert(number == math.floor(number), "a number with fractions")
       local text = ("%d"):format(number):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")

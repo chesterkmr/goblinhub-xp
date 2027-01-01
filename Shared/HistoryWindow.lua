@@ -250,8 +250,8 @@ end
 --   clearQuestion: the name of the question before deleting all of them
 --   noun: what it counts, in the text of that question
 --   ask(entry): returns the first line of the question, above zone and day. Left out if questionText has it already.
---   onDelete(entry): runs for each entry that is gone, once the window shows what is left. An error in it costs no
---     more than what it does itself.
+--   onDelete(entry): runs for each entry that is gone, once the window shows what is left. An error in one of these
+--     calls keeps none of the others from running.
 --   click(entry, window): what a click on the row of the entry does. window: this history. Left out if the rows take no
 --     clicks. The window can be dragged by its rows either way.
 --   isOpen(entry): whether what a click on its row opens is open. The row stays lit then. Left out without click.
@@ -694,9 +694,26 @@ function ns.createHistory(kind)
     list:FindFrame(entry).flash:Restart()
   end
 
+  -- Tells the tracker and whoever else shows one of these entries that they are gone. An error ends only its own call.
+  -- The first one is handed on at the end, and only that, because the same one can come for each of some thousand.
+  local function tellDeleted(entries)
+    local hasFailed, firstMessage = false, nil
+    for _, entry in ipairs(entries) do
+      local isTold, message = pcall(kind.onDelete, entry)
+      if not isTold and not hasFailed then
+        hasFailed, firstMessage = true, message
+      end
+    end
+    if hasFailed then
+      geterrorhandler()(firstMessage)
+    end
+  end
+
   -- The game's own boxes for questions. What goes comes back from StaticPopup_Show. OnAccept returns nothing: a
   -- returned value would keep the box open. First the entries go, then this window shows what is left, and only then
   -- the others hear of it, so that an error in one of them leaves no deleted entry standing here.
+  -- skipGamepadAutoFocus: with a gamepad both wait until the player has chosen the box. Otherwise a second press of the
+  -- button that has opened it would already be "Delete": Blizzard_StaticPopup/StaticPopupGamepad.lua:125-151.
   StaticPopupDialogs[kind.question] = {
     text = kind.questionText,
     button1 = DELETE,
@@ -704,11 +721,12 @@ function ns.createHistory(kind)
     OnAccept = function(_, entry)
       ns.removeEntry(kind.getEntries(), entry)
       update(ScrollBoxConstants.RetainScrollPosition)
-      kind.onDelete(entry)
+      tellDeleted({ entry })
     end,
     timeout = 0,
     whileDead = true,
     hideOnEscape = true,
+    skipGamepadAutoFocus = true,
   }
   -- Enter does nothing in it: for that it would need the field enterClicksFirstButton.
   StaticPopupDialogs[kind.clearQuestion] = {
@@ -718,13 +736,12 @@ function ns.createHistory(kind)
     OnAccept = function(_, entries)
       local removed = ns.removeEntries(kind.getEntries(), entries)
       update()
-      for _, entry in ipairs(removed) do
-        kind.onDelete(entry)
-      end
+      tellDeleted(removed)
     end,
     timeout = 0,
     whileDead = true,
     hideOnEscape = true,
+    skipGamepadAutoFocus = true,
     showAlert = true, -- the yellow sign, so that nobody takes it for the question about one entry
   }
 
