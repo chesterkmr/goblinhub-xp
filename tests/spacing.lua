@@ -33,6 +33,13 @@ local NEAR = {
   ["bar inBar"] = -math.huge, -- this word lies on the bar
   ["bar piece"] = -math.huge, ["inBar piece"] = -math.huge, -- and on its pieces
   ["head headSum"] = 6, -- from a sum on top of the list at a piece to the head of its column, which stands below it
+  -- In a tracker that shows a saved session: from its number to "per hour", from its place to the lines above and below
+  -- it, from the bar to its facts, and between what the present session does and the button beside that
+  ["number perHour"] = 5,
+  ["number place"] = 6, ["perHour place"] = 6, ["place secondSum"] = 6, ["place secondWord"] = 6, ["bar place"] = 6,
+  ["note place"] = 6, ["bar savedFact"] = 6,
+  ["placeSign secondSum"] = 1.7, ["placeSign secondWord"] = 1.7, -- its sign to the line "Auction" above it
+  ["current state"] = 3, ["history state"] = 16, ["current history"] = 16,
 }
 -- by their kinds, if both stand in one line:
 local BESIDE = {
@@ -59,7 +66,7 @@ spacing.SCALES = SCALES -- by the word for each Text Size
 local LINE_TO_LINE = 3
 -- from a text or a sum to a picture that does not stand in its line: the sign of a dungeon with its dark rim, the
 -- yellow one with its clear corners, and an arrow of the scroll bar
-local TEXT_TO = { zoneSign = 1.8, yellowSign = 0.9, arrow = 5 }
+local TEXT_TO = { zoneSign = 1.8, placeSign = 1.8, yellowSign = 0.9, arrow = 5 }
 -- Any other two parts must not touch, and nothing stands out over the end of the content.
 
 -- What the player sees. A sum with letters of 15: how wide digits, blanks and coins are, a coin with the gap before and
@@ -141,7 +148,7 @@ spacing.LANGUAGES = {
     items = { "Ei", "Muster: Fließende Handschuhe des Königsadlers" },
     texts = {
       ITEM_UNSELLABLE = "Kein Verkaufspreis", SEARCH_LOADING_TEXT = "Lade...", BATTLE_PET_SOURCE_3 = "Händler",
-      RESET = "Zurücksetzen", HISTORY = "Geschichte", ITEMS = "Gegenstände", TOTAL = "Gesamt",
+      RESET = "Zurücksetzen", HISTORY = "Geschichte", BACK = "Zurück", ITEMS = "Gegenstände", TOTAL = "Gesamt",
       SELL_PRICE = "Verkaufspreis", RETRIEVING_ITEM_INFO = "Frage Gegenstandsinformationen ab",
       QUEUED_STATUS_SUSPENDED = "Pausiert", INCOMPLETE = "Unvollständig", UNKNOWN = "Unbekannt",
       COVENANT_MISSIONS_XP_TO_LEVEL = "Bis zur nächsten Stufe", TUTORIAL_TITLE26 = "Erholt",
@@ -154,7 +161,7 @@ spacing.LANGUAGES = {
     items = { "Яйцо", "Выкройка: струящиеся перчатки серого орла" },
     texts = {
       ITEM_UNSELLABLE = "Не для продажи", SEARCH_LOADING_TEXT = "Идет загрузка...", BATTLE_PET_SOURCE_3 = "Торговец",
-      START = "Начало", RESET = "Сброс", HISTORY = "История", ITEMS = "Предметы", TOTAL = "Всего",
+      START = "Начало", RESET = "Сброс", HISTORY = "История", BACK = "Назад", ITEMS = "Предметы", TOTAL = "Всего",
       SELL_PRICE = "Цена продажи", RETRIEVING_ITEM_INFO = "Получение сведений о предмете",
       QUEUED_STATUS_SUSPENDED = "Пауза", INCOMPLETE = "Не завершено", UNKNOWN = "Неизвестно",
       COVENANT_MISSIONS_XP_TO_LEVEL = "Следующий уровень", TUTORIAL_TITLE26 = "Отдохнувший",
@@ -510,6 +517,16 @@ local POINTS = {
 }
 local places = {} -- [object] = { left, right, top, bottom } in the present case
 
+-- How much smaller the player sees it than it says by itself, because a frame around it has a scale
+local function getScale(window, object)
+  local scale = 1
+  while object and object ~= window do
+    scale = scale * (rawget(object, "scale") or 1)
+    object = rawget(object, "parent")
+  end
+  return scale
+end
+
 -- Where the client puts it, from the upper left corner of the window and downwards. A text is as wide as the client
 -- tells, but without rounding.
 local function locate(game, window, object)
@@ -529,12 +546,14 @@ local function locate(game, window, object)
         width = (text.width - NOT_TOLD / SUM_TEXT * text.coins) * lineHeight
       end
     end
+    local scale = getScale(window, object) -- its offsets count in it too
+    width, height = width * scale, height * scale
     local left, middle, right, top, center, bottom
     for point, anchor in pairs(assert(object.points, "a part has no place")) do
       local other = locate(game, window, anchor.relativeTo)
       local own, its = POINTS[point], POINTS[anchor.relativePoint]
-      local x = other.left + its[1] * (other.right - other.left) + anchor.x
-      local y = other.top + its[2] * (other.bottom - other.top) - anchor.y
+      local x = other.left + its[1] * (other.right - other.left) + anchor.x * scale
+      local y = other.top + its[2] * (other.bottom - other.top) - anchor.y * scale
       if own[1] == 0 then left = x elseif own[1] == 1 then right = x else middle = x end
       if own[2] == 0 then top = y elseif own[2] == 1 then bottom = y else center = y end
     end
@@ -552,7 +571,8 @@ local function look(game, window, part)
   if object.font then
     local text = object.text
     if not text or text == "" or not object:IsVisible() then return false end
-    local place, height = locate(game, window, object), game.getLineHeight(object)
+    local scale = getScale(window, object)
+    local place, height = locate(game, window, object), game.getLineHeight(object) * scale
     local middle = (place.left + place.right) / 2
     if IS_SUM[object.font] then
       local sum = measureSum(text)
@@ -567,7 +587,7 @@ local function look(game, window, part)
     else
       local lines, widest = game.getLines(object)
       local word = measureWord(text)
-      local width = widest or word.width * height
+      local width = widest and widest * scale or word.width * height
       part.middle, part.left, part.right = middle, middle - width / 2, middle + width / 2
       if part.startsAt then part.middle = (part.startsAt.left + part.right) / 2 end
       part.finish = nil -- a word in the place of a sum
