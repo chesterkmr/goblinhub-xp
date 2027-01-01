@@ -1,11 +1,11 @@
 -- This file is the same in all GoblinHub addons that have it.
 --
 -- The window that both histories share: the best session on top, and below it every saved session of all characters,
--- with pointing at a row, a click on it if the history has one, and deleting, or words while nothing is saved. Also the
--- signs of the game beside a name, for a dungeon, a raid or a battleground, and the time in each zone in the tooltip.
--- What is different in a history stands in the file of that history, which hands it to ns.createHistory. Sessions.lua
--- says what the entries of both hold and finds the best one, and what every window with a list has comes from
--- Windows.lua.
+-- with pointing at a row, a click on it if the history has one, and deleting, or words while nothing is saved. At the
+-- bottom is the button that deletes all of them at once. Also the signs of the game beside a name, for a dungeon, a
+-- raid or a battleground, and the time in each zone in the tooltip. What is different in a history stands in the file
+-- of that history, which hands it to ns.createHistory. Sessions.lua says what the entries of both hold and finds the
+-- best one, and what every window with a list has comes from Windows.lua.
 -- Whatever else shows place, day and the other facts of a session does it with the same functions.
 
 local _, ns = ...
@@ -25,11 +25,19 @@ local DELETE_SIZE, DELETE_CLICK_OVERHANG, DELETE_ALPHA = 12, 6, 0.5
 local DELETE_LOWER = 0.5 -- than the middle of the facts, away from the amount above it
 local SENTENCE_WIDTH = 200 -- at most, of each sentence in the place of the rows. Grows with the Text Size.
 local GAP_BESIDE_LEFT_OUT = 12 -- above and below the one about what is not saved
+local GAP_ABOVE_BUTTON = 4 -- below the lower thin line, whose art ends 4 above that
 
 -- While nothing is saved, in the place of everything else, and while there is one session, on top in place of what its
 -- row says right below
 local NOTHING_SAVED, HOW_TO_SAVE = "No sessions yet", "Reset in the tracker ends a session and saves it here."
 local ONLY_ONE, TO_BEAT = "One session so far", "This is the one to beat."
+
+-- Of the button that deletes all sessions. %s: what the history counts
+local CLEARS_ALL = "Deletes every saved %s session of all your characters."
+local ASKS_FIRST = "Asks first. Your current session and your settings are kept."
+local CLEAR_SEVERAL = "Delete all %s sessions in your %s history?"
+local CLEAR_ONLY = "Delete the only session in your %s history?"
+local NO_WAY_BACK = "You can't undo this."
 
 local OTHER_COLOR = { r = 0.7, g = 0.7, b = 0.7 } -- of the bars that are not the best
 local DELETE_ART = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
@@ -237,10 +245,13 @@ end
 -- Creates the window of one history. Everything in it belongs to this call, so two histories cannot get at each
 -- other's parts. kind says what is different in this one. An entry is a saved session, a rate what it made per hour.
 --   name: the global name of the window
---   question, questionText: the name and the text of the question before deleting. The first %s is zone and day, the
---     second the rate.
+--   question, questionText: the name and the text of the question before deleting one entry. The first %s is zone and
+--     day, the second the rate.
+--   clearQuestion: the name of the question before deleting all of them
+--   noun: what it counts, in the text of that question
 --   ask(entry): returns the first line of the question, above zone and day. Left out if questionText has it already.
---   onDelete(entry): runs as soon as this entry is gone. Left out for nothing.
+--   onDelete(entry): runs for each entry that is gone, once the window shows what is left. An error in it costs no
+--     more than what it does itself.
 --   click(entry, window): what a click on the row of the entry does. window: this history. Left out if the rows take no
 --     clicks. The window can be dragged by its rows either way.
 --   isOpen(entry): whether what a click on its row opens is open. The row stays lit then. Left out without click.
@@ -279,6 +290,9 @@ function ns.createHistory(kind)
   local upperNote = content:CreateFontString(nil, "ARTWORK", "GoblinHubXPFontNormal")
   local lowerNote = content:CreateFontString(nil, "ARTWORK", "GoblinHubXPFontHighlightSmall")
 
+  -- Below the list, and only there while there is something to delete. Its room is always there.
+  local clearButton = ns.createButton(window, { "Clear History" })
+
   -- Never shows anything. The amounts are measured with it, because at that time there may be no row yet.
   local ruler = content:CreateFontString(nil, "ARTWORK", "GoblinHubXPFontNumber")
 
@@ -315,6 +329,7 @@ function ns.createHistory(kind)
     heights.row = math.ceil(ROW_MARGIN + heights.zone + GAP_ABOVE_FACTS + heights.facts + GAP_ABOVE_BAR + BAR_HEIGHT
       + ROW_MARGIN)
     sentenceWidth = math.min(ns.scale(SENTENCE_WIDTH), rowWidth)
+    ns.fitButton(clearButton)
   end
 
   -- Pointing at a row
@@ -380,14 +395,46 @@ function ns.createHistory(kind)
     end)
   end
 
-  -- entry: goes with the question, because its row may show another one before the player answers.
+  -- Both questions, never open together: with two boxes on the screen the player could answer the wrong one. What the
+  -- answer deletes goes with the question and is never looked up again.
+
+  -- entry: because its row may show another one before the player answers
   local function askToDelete(entry)
+    StaticPopup_Hide(kind.clearQuestion)
     local session = zoneOf(entry) .. ", " .. dayOf(entry)
     if kind.ask then
       session = kind.ask(entry) .. "\n" .. session
     end
     StaticPopup_Show(kind.question, session, kind.formatRate(kind.getRate(entry)), entry)
   end
+
+  -- Asks about the entries of this moment. The list is a copy, so what is saved before the answer is not in it. It is
+  -- made with a loop, because unpack raises an error at some thousand values.
+  local function askToClear()
+    StaticPopup_Hide(kind.question)
+    local entries, hasLists = {}, false
+    for place, entry in ipairs(kind.getEntries()) do
+      entries[place] = entry
+      hasLists = hasLists or entry.lines ~= nil
+    end
+    local question, what
+    if #entries == 1 then
+      question, what = CLEAR_ONLY:format(kind.noun), hasLists and "Its loot list goes too. " or ""
+    else
+      question = CLEAR_SEVERAL:format(BreakUpLargeNumbers(#entries), kind.noun)
+      what = "They are from all your characters" .. (hasLists and ", and their loot lists go too. " or ". ")
+    end
+    StaticPopup_Show(kind.clearQuestion, question, what .. NO_WAY_BACK, entries)
+  end
+
+  clearButton:SetScript("OnClick", function()
+    ns.hideTooltip(clearButton)
+    askToClear()
+  end)
+  ns.addTooltip(clearButton, "ANCHOR_BOTTOMRIGHT", function()
+    GameTooltip_SetTitle(GameTooltip, CLEARS_ALL:format(kind.noun))
+    GameTooltip_AddNormalLine(GameTooltip, ASKS_FIRST)
+  end)
 
   -- The red X that the game has on saved equipment sets.
   local function createDeleteButton(row)
@@ -555,7 +602,9 @@ function ns.createHistory(kind)
     top = top + sizes.GAP_ABOVE_LIST
 
     leftOut:SetWidth(sentenceWidth)
-    ns.fitListWindow(window, rowWidth, ns.layOutList(window, rowWidth, heights.row, VISIBLE_ROWS, top))
+    top = ns.layOutList(window, rowWidth, heights.row, VISIBLE_ROWS, top) + GAP_ABOVE_BUTTON
+    clearButton:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -top)
+    ns.fitListWindow(window, rowWidth, top + ns.getButtonHeight())
     return width / 2, zoneMiddle, factsEnd
   end
 
@@ -616,6 +665,7 @@ function ns.createHistory(kind)
     light:SetShown(best ~= nil)
     window.upperLine:SetShown(hasEntries)
     window.lowerLine:SetShown(hasEntries)
+    clearButton:SetShown(hasEntries)
     ns.drawZone(bestZone, onTop, content, zoneCenter - (onTop and ns.getZoneWidth(bestZone, onTop) or 0) / 2,
       zoneMiddle)
     bestFacts:SetShown(onTop ~= nil)
@@ -644,22 +694,38 @@ function ns.createHistory(kind)
     list:FindFrame(entry).flash:Restart()
   end
 
-  -- The game's own box for questions. The entry comes back from StaticPopup_Show. Returns nothing: a returned value
-  -- would keep the box open.
+  -- The game's own boxes for questions. What goes comes back from StaticPopup_Show. OnAccept returns nothing: a
+  -- returned value would keep the box open. First the entries go, then this window shows what is left, and only then
+  -- the others hear of it, so that an error in one of them leaves no deleted entry standing here.
   StaticPopupDialogs[kind.question] = {
     text = kind.questionText,
     button1 = DELETE,
     button2 = CANCEL,
     OnAccept = function(_, entry)
       ns.removeEntry(kind.getEntries(), entry)
-      if kind.onDelete then
-        kind.onDelete(entry)
-      end
       update(ScrollBoxConstants.RetainScrollPosition)
+      kind.onDelete(entry)
     end,
     timeout = 0,
     whileDead = true,
     hideOnEscape = true,
+  }
+  -- Enter does nothing in it: for that it would need the field enterClicksFirstButton.
+  StaticPopupDialogs[kind.clearQuestion] = {
+    text = "%s\n\n%s",
+    button1 = DELETE,
+    button2 = CANCEL,
+    OnAccept = function(_, entries)
+      local removed = ns.removeEntries(kind.getEntries(), entries)
+      update()
+      for _, entry in ipairs(removed) do
+        kind.onDelete(entry)
+      end
+    end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    showAlert = true, -- the yellow sign, so that nobody takes it for the question about one entry
   }
 
   window:SetScript("OnShow", function()
@@ -672,6 +738,7 @@ function ns.createHistory(kind)
     kind.setButton(false)
     pointAt(nil)
     StaticPopup_Hide(kind.question)
+    StaticPopup_Hide(kind.clearQuestion)
   end)
   ns.makeMovable(window, ns.holdOnScreen)
 

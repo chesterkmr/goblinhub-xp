@@ -20,11 +20,6 @@ function standIns.newXPGlobals()
     GameRulesUtil = standIns.strict("GameRulesUtil", {
       IsPlayerAtEffectiveMaxLevel = function() return character.level >= 60 end,
     }),
-    BreakUpLargeNumbers = function(number)
-      assert(number == math.floor(number), "XP with fractions")
-      local text = ("%d"):format(number):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
-      return text
-    end,
     COVENANT_MISSIONS_XP_TO_LEVEL = "To next level", TUTORIAL_TITLE26 = "Rested", QUICKBUTTON_NAME_KILLS = "Kills",
     QUESTS_LABEL = "Quests", OTHER = "Other", GUILD_RECRUITMENT_MAXLEVEL = "Max Level",
     HOURS_ABBR = "%d |4Hr:Hr;", MINUTES_ABBR = "%d |4Min:Min;", TIME_UNIT_DELIMITER = " ",

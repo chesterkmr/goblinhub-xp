@@ -23,6 +23,8 @@ local history = ns.createHistory({
   name = "GoblinHubXPHistory",
   question = "GOBLINHUBXP_DELETE_SESSION",
   questionText = "Delete this session?\n%s, %s XP per hour",
+  clearQuestion = "GOBLINHUBXP_DELETE_ALL_SESSIONS",
+  noun = "XP",
   columns = { { name = "levels", textOf = function(entry)
     return formatLevels(UNIT_LEVEL_TEMPLATE, MEETINGSTONE_LEVEL, entry.startLevel, entry.level)
   end } },

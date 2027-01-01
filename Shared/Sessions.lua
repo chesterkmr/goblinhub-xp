@@ -248,6 +248,31 @@ function ns.removeEntry(history, entry)
   end
 end
 
+-- Removes these very tables and no others, and leaves the rest in its order. The history stays the same table.
+-- entries: a list, which is not changed and must not be the history itself
+-- Returns a list of those that were still in the history.
+-- It goes over the history once. With table.remove for each entry the game would halt at some thousand of them.
+function ns.removeEntries(history, entries)
+  local isLeaving, removed, kept = {}, {}, 0
+  for _, entry in ipairs(entries) do
+    isLeaving[entry] = true
+  end
+  local count = #history
+  for place = 1, count do
+    local entry = history[place]
+    if isLeaving[entry] then
+      table.insert(removed, entry)
+    else
+      kept = kept + 1
+      history[kept] = entry
+    end
+  end
+  for place = kept + 1, count do
+    history[place] = nil
+  end
+  return removed
+end
+
 -- Returns the entry with the highest rate, among equals the first, and that rate. Nil without one.
 -- getRate(entry) returns nil for an entry that is left out.
 function ns.findBest(history, getRate)

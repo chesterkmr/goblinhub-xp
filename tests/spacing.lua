@@ -27,6 +27,9 @@ local NEAR = {
   ["main reset"] = 8, ["history reset"] = 16, ["history main"] = 16,
   ["icon icon"] = 4, ["listIcon listIcon"] = 4,
   ["X amount"] = 1.9, ["X bar"] = 2, ["X fact"] = 10,
+  -- The button that deletes all sessions of a history: to the frame of the line above it, whose art ends 4 higher, and
+  -- to what is left out
+  ["clear thinLine"] = 4, ["clear note"] = 21,
   ["bar inBar"] = -math.huge, -- this word lies on the bar
 }
 -- by their kinds, if both stand in one line:
@@ -358,6 +361,9 @@ function spacing.describeHistory(game, window)
       parts.add(object, "corner", "the X of the window", nil, { margin = CORNER_MARGIN, sideMargin = CORNER_MARGIN })
     elseif object.template == "WowScrollBoxList" then
       parts.list = object
+    elseif object.parent == content and object.template == "UIPanelButtonTemplate" then
+      parts.add(object, "clear", "the button that deletes all sessions")
+      parts.clearButton = object
     elseif object.parent == content and rawget(object, "front") then
       spacing.addZone(parts, object, "the best session")
     elseif object.parent == content and rawget(object, "day") then
@@ -392,6 +398,33 @@ function spacing.describeHistory(game, window)
   end
   parts.rightMargin, parts.amountMargin = 12, 30 -- the scroll bar stands behind the amounts
   return parts
+end
+
+-- Sizes of a history and of its button in English: how high the window is, and how wide and high the button
+local HISTORY_SIZES = { medium = { 398, 106, 22 }, gigantic = { 574, 183, 32 } }
+local historyHeights = {} -- [Text Size and letters] = the height with the first list of sessions
+
+-- However many sessions there are, the window has the same height, and its button the same size and place: at the left
+-- end of the content, 14 above the lower edge. It is there only with a session.
+-- parts: from describeHistory. count: how many sessions are saved
+function spacing.expectFoot(window, parts, count)
+  local case, button = spacing.case, parts.clearButton
+  local function expectNear(what, actual, expected)
+    assert(math.abs(actual - expected) <= 0.5, ("%s of %s, %s: %g instead of %g"):format(what, window.title.text,
+      spacing.getCaseName(), actual, expected))
+  end
+  local key = case.language .. case.size
+  historyHeights[key] = historyHeights[key] or window.height
+  expectNear("the height", window.height, historyHeights[key])
+  if case.language == "English" and HISTORY_SIZES[case.size] then
+    local height, buttonWidth, buttonHeight = unpack(HISTORY_SIZES[case.size])
+    expectNear("the height", window.height, height)
+    expectNear("the width of the button", button.width, buttonWidth)
+    expectNear("the height of the button", button.height, buttonHeight)
+  end
+  expectNear("the left edge of the button", button:GetLeft() - window:GetLeft(), 18)
+  expectNear("the lower edge of the button", button:GetBottom() - window:GetBottom(), 14)
+  assert(button:IsVisible() == (count > 0), "the button, and how many sessions there are: " .. count)
 end
 
 -- Stops at everything in the window that can be seen and is not among its parts.

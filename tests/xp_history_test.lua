@@ -10,7 +10,7 @@ local strict = standIns.strict
 local toc = standIns.readToc()
 
 local SCREEN_WIDTH, SCREEN_HEIGHT = 1365, 768
-local SIZE = "304 372" -- of the window. Like all sizes and texts here it is written out and never read from the addon.
+local SIZE = "304 398" -- of the window. Like all sizes and texts here it is written out and never read from the addon.
 local EDGES = 48 -- of its width, what is not a row
 local TITLE_EDGES = 30 + 24 -- of its width, what its template leaves beside the title. SessionWindow.lua: TITLE_LEFT
 local LETTER_WIDTH = 0.5 -- of the height of the font
@@ -245,6 +245,10 @@ local function newGame(entries, options)
     end
   end
   game.box = boxes.GOBLINHUBXP_DELETE_SESSION
+  standIns.addClearing(game, created, window, boxes)
+  function game.breakFunction(name) ns[name] = function() error("broken by the test") end end
+  -- Everything that is saved but the history itself
+  function game.saved() return standIns.describeOthers(globals.GoblinHubXPDB, globals.GoblinHubXPCharacterDB) end
   function game.type(text) slashCommands.GOBLINHUBXP(text) end
   -- What the options page does for Reset Position
   game.resetPlaces, game.hasMovedWindow = ns.resetPlaces, ns.hasMovedWindow
@@ -437,6 +441,7 @@ local function newGame(entries, options)
     end
 
     expectOrder("title", window.title:GetUnboundedStringWidthForText(window.title.text), window.width - TITLE_EDGES)
+    game.expectClearButton(name, #list.getRows() > 0, game.scale)
     local innerLeft, innerRight = window:GetLeft() + 18, window:GetRight() - 12
     for what, text in pairs({ number = window.number, ["first line"] = upperNote, ["second line"] = lowerNote,
       words = window.words.first, ["the sentence below them"] = window.words.sentence }) do
@@ -519,7 +524,7 @@ do
 
   game.setScale(2)
   -- The facts are the widest part: day, length, levels, character, room for the X.
-  expectEqual("size at 200%", game.size(), EDGES + 80 + 16 + #"2 Hr 3 Min" * 10 + 16 + 110 + 16 + 100 + 24 .. " 538")
+  expectEqual("size at 200%", game.size(), EDGES + 80 + 16 + #"2 Hr 3 Min" * 10 + 16 + 110 + 16 + 100 + 24 .. " 574")
   expectEqual("best session at 200%", game.top(), BEST)
   expectRows("rows at 200%", game, 1)
   game.expectFit("200%")
@@ -530,7 +535,7 @@ end
 do -- nothing saved
   local game = open({})
   local title = "Best XP per Hour, Levels 21-23"
-  for scale, size in ipairs({ SIZE, EDGES + #title * 9 + 6 .. " 538" }) do -- at 200% the title is the widest part
+  for scale, size in ipairs({ SIZE, EDGES + #title * 9 + 6 .. " 574" }) do -- at 200% the title is the widest part
     game.setScale(scale)
     local at = ", Text Size " .. scale
     expectEqual("nothing saved, title" .. at, game.title(), title)
@@ -562,7 +567,7 @@ for name, case in pairs({
     expectEqual("nothing to compare, first rows" .. at, game.rows():sub(1, #case[4]), case[4])
     assert(not game.rows():find("%%"), "a row has a bar" .. at)
     expectEqual("nothing to compare, what is left out" .. at, game.leftOut(), #case[3] < 5 and LEFT_OUT or "")
-    expectEqual("nothing to compare, height" .. at, game.GoblinHubXPHistory.height, scale == 1 and 372 or 538)
+    expectEqual("nothing to compare, height" .. at, game.GoblinHubXPHistory.height, scale == 1 and 398 or 574)
     -- In the middle between 28 and the end of the facts, which is at 84, or at 130 with 200%
     expectEqual("nothing to compare, places of the lines" .. at, game.notePlaces(), scale == 1 and "48 69" or "64 104")
     game.expectFit("nothing to compare" .. at)
@@ -575,7 +580,7 @@ do
   local function expectTop(name, top, rows)
     expectEqual(name .. ", top", game.top(), top)
     expectEqual(name .. ", rows", select(2, game.rows():gsub("[^\n]+", "")), rows)
-    expectEqual(name .. ", height", game.GoblinHubXPHistory.height, 372)
+    expectEqual(name .. ", height", game.GoblinHubXPHistory.height, 398)
     expectEqual(name .. ", what is left out", game.leftOut(), rows < 5 and LEFT_OUT or "")
     game.expectFit(name)
   end
@@ -630,13 +635,13 @@ do -- the second line is the widest part, and only while it is shown
   local game = open(entries)
   game.setScale(2)
   expectEqual("width with the two lines", game.size(),
-    EDGES + #"It needs 10 minutes or more at levels 21-23." * 10 .. " 538")
+    EDGES + #"It needs 10 minutes or more at levels 21-23." * 10 .. " 574")
   game.press("Reset") -- 6,000 XP per hour, and long enough
   expectEqual("the first one that is compared", game.top(),
     "6,000 | Wetlands | 12/24/26 30 Min Level 22-23 Anna |  |  | light")
   -- day, length, levels, character, room for the X
   expectEqual("width without the two lines", game.size(),
-    EDGES + 80 + 16 + #"30 Min" * 10 + 16 + 110 + 16 + 40 + 24 .. " 538")
+    EDGES + 80 + 16 + #"30 Min" * 10 + 16 + 110 + 16 + 40 + 24 .. " 574")
 end
 
 -- The length stands in full minutes, rounded down, in words, in a row, and on top if the session is long enough to be
@@ -950,7 +955,7 @@ do -- "Largest text": the plus and its sign count for the width
     game.setScale(scale)
     local width = ((#name + #" +") * 6 + 21 + #"7,000" * 7) * scale + 16
     expectEqual("size with a plus, Text Size " .. scale, game.size(),
-      EDGES + math.max(256, width) .. (scale == 1 and " 372" or " 538"))
+      EDGES + math.max(256, width) .. (scale == 1 and " 398" or " 574"))
     game.expectFit("a plus, Text Size " .. scale)
   end
 end
@@ -1072,6 +1077,172 @@ do -- "Reset while the game asks"
   expectEqual("Reset while the game asks, rows", game.zones(), "Wetlands, Felwood, Westfall, Tanaris")
   game.box.press("Delete")
   expectEqual("Reset while the game asks, saved", zonesIn(entries), "Wetlands, Westfall, Tanaris")
+end
+
+-- Deleting all of them at once
+
+local ALL_CHARACTERS = "They are from all your characters. You can't undo this."
+local function expectQuestion(name, game, first, second)
+  expectEqual(name, game.clearBox.isOpen and game.clearBox.text, first .. "\n\n" .. second)
+end
+-- Whether the history holds exactly these tables, in this order
+local function expectSaved(name, entries, expected)
+  expectEqual(name .. ", how many are saved", #entries, #expected)
+  for place, entry in ipairs(expected) do
+    assert(entries[place] == entry, ("%s: another one at place %d"):format(name, place))
+  end
+end
+
+-- What the question says: how many are saved, and the text. Whether they are compared does not matter.
+for count, case in pairs({
+  [1] = { "Delete the only session in your XP history?", "You can't undo this." },
+  [2] = { "Delete all 2 sessions in your XP history?", ALL_CHARACTERS },
+  [12] = { "Delete all 12 sessions in your XP history?", ALL_CHARACTERS },
+  [1000] = { "Delete all 1,000 sessions in your XP history?", ALL_CHARACTERS },
+}) do
+  for _, level in ipairs({ 23, 52 }) do
+    local at = (", %d saved, level %d"):format(count, level)
+    local entries = {}
+    for index = 1, count do entries[index] = newEntry(21, "Westfall", 3600, "Anna", 7000, 23, 23) end
+    local game = open(entries, { level = level })
+    expectEqual("whether they are compared" .. at, game.top():find("No best session yet", 1, true) == nil, level == 23)
+    game.expectFit("with the button" .. at)
+    game.askToClear()
+    expectQuestion("the question" .. at, game, case[1], case[2])
+    expectEqual("how many are saved while it asks" .. at, #entries, count)
+    game.clearBox.press("Delete")
+    expectEqual("what is left" .. at, next(entries), nil)
+    expectEqual("the window" .. at, game.top(), EMPTY_TOP)
+    expectEqual("the title" .. at, game.title(), "Best XP per Hour, Levels " .. (level == 23 and "21-23" or "50-52"))
+    expectEqual("the height" .. at, game.GoblinHubXPHistory.height, 398)
+    game.expectFit("cleared" .. at)
+  end
+end
+
+do
+  local entries = threeEntries()
+  local game = open(entries)
+  local before, sounds = game.saved(), #game.sounds
+  game.clearButton.scripts.OnEnter(game.clearButton, true)
+  expectEqual("the tooltip of the button", game.tooltip(), "ANCHOR_BOTTOMRIGHT Deletes every saved XP session of all "
+    .. "your characters.\nAsks first. Your current session and your settings are kept. (gold)")
+  game.askToClear()
+  expectEqual("the tooltip after the click", game.tooltip(), "")
+  expectEqual("no session went with the click", zonesIn(entries), "Felwood, Westfall, Tanaris")
+  local question = game.clearBox.question
+  expectEqual("how the question behaves", standIns.listFields({
+    button1 = question.button1, button2 = question.button2, timeout = question.timeout, whileDead = question.whileDead,
+    hideOnEscape = question.hideOnEscape, showAlert = question.showAlert,
+    enter = tostring(question.enterClicksFirstButton), cover = tostring(question.fullScreenCover),
+  }), "button1 Delete, button2 Cancel, cover nil, enter nil, hideOnEscape true, showAlert true, timeout 0, "
+    .. "whileDead true")
+  game.clearBox.press("Delete")
+  expectEqual("the question after Delete", game.clearBox.isOpen, false)
+  expectEqual("the button after Delete", game.clearButton:IsVisible(), false)
+  expectEqual("sounds of ours", #game.sounds, sounds)
+  expectEqual("what else is saved", game.saved(), before)
+  expectEqual("cleared, and after the next login", open(entries).top(), EMPTY_TOP)
+end
+
+-- Nothing goes without "Delete".
+for way, leave in pairs({
+  Cancel = function(game) game.clearBox.press("Cancel") end,
+  Escape = function(game) game.escape() end,
+  X = function(game) game.close() end,
+  History = function(game) game.press("History") end,
+  ["losing control"] = function(game) game.GoblinHubXPHistory:Hide() end,
+  ["hiding the interface"] = function(game) game.showInterface(false) end,
+}) do
+  local entries = threeEntries()
+  local expected = { unpack(entries) }
+  local fields = standIns.describe(entries)
+  local game = open(entries)
+  local before = game.saved()
+  game.askToClear()
+  leave(game)
+  expectEqual("the question after " .. way, game.clearBox.isOpen, false)
+  expectEqual("the history after " .. way, game.isOpen(), way == "Cancel" or way == "Escape")
+  expectSaved("after " .. way, entries, expected)
+  expectEqual("the sessions after " .. way, standIns.describe(entries), fields)
+  expectEqual("what else is saved after " .. way, game.saved(), before)
+end
+
+-- What is saved while it asks stays. isAnew: whether the player asks once more
+for _, isAnew in ipairs({ false, true }) do
+  local at = isAnew and ", asked anew" or ""
+  local entries = threeEntries()
+  local game = open(entries)
+  game.askToClear()
+  game.press("Reset")
+  local new = entries[1]
+  expectEqual("saved while it asks" .. at, game.zones(), "Wetlands, Felwood, Westfall, Tanaris")
+  expectQuestion("the question does not change" .. at, game, "Delete all 3 sessions in your XP history?",
+    ALL_CHARACTERS)
+  if isAnew then
+    game.askToClear()
+    expectQuestion("the question counts anew", game, "Delete all 4 sessions in your XP history?", ALL_CHARACTERS)
+  end
+  game.clearBox.press("Delete")
+  expectSaved("what is left" .. at, entries, isAnew and {} or { new })
+  expectEqual("the window after it" .. at, game.top(), isAnew and EMPTY_TOP or "6,000" .. ONLY_ONE)
+  game.expectFit("after it" .. at)
+end
+
+do -- A new level changes the title, and neither the question nor what it has counted.
+  local entries = threeEntries()
+  local game = open(entries)
+  game.askToClear()
+  game.reachLevel(25)
+  expectEqual("the title with a new level", game.title(), "Best XP per Hour, Levels 23-25")
+  expectQuestion("the question with a new level", game, "Delete all 3 sessions in your XP history?", ALL_CHARACTERS)
+  game.clearBox.press("Delete")
+  expectEqual("all of them go", #entries, 0)
+  expectEqual("the title after that", game.title(), "Best XP per Hour, Levels 23-25")
+end
+
+do -- Never two questions at once. Each closes the other and deletes nothing by that.
+  local entries = threeEntries()
+  local game = open(entries)
+  game.askToClear()
+  game.askToDelete(2)
+  expectEqual("the question about one closes the other", game.clearBox.isOpen, false)
+  game.box.press("Delete")
+  expectEqual("only that one goes", zonesIn(entries), "Felwood, Tanaris")
+  game.askToDelete(1)
+  game.askToClear()
+  expectEqual("the question about all closes the other", game.box.isOpen, false)
+  game.clearBox.press("Cancel")
+  expectEqual("no question is left", game.box.isOpen or game.clearBox.isOpen, false)
+  expectEqual("nothing goes", zonesIn(entries), "Felwood, Tanaris")
+end
+
+do -- The list is scrolled to its end, and begins at its top with what came meanwhile.
+  local entries = {}
+  for index = 1, 200 do entries[index] = newEntry(21, "Zone " .. index, 3600, "Anna", 7000, 23, 23) end
+  local game = open(entries)
+  game.scroll(195)
+  game.askToClear()
+  game.press("Reset")
+  game.scroll(195)
+  game.expectFit("the button while the player scrolls")
+  game.clearBox.press("Delete")
+  expectEqual("the only row", game.zones(), "Wetlands")
+  expectEqual("the list is at its top", game.distance(1), 0)
+end
+
+do -- An error in the tracker: the history shows what is saved all the same, after a deletion of one and of all.
+  local entries = threeEntries()
+  local game = open(entries)
+  game.press("Reset")
+  game.breakFunction("forgetEnd")
+  game.askToDelete(2)
+  expectEqual("one goes with an error", pcall(game.box.press, "Delete"), false)
+  expectEqual("what is saved after an error", zonesIn(entries), "Wetlands, Westfall, Tanaris")
+  expectEqual("what the rows say after an error", game.zones(), "Wetlands, Westfall, Tanaris")
+  game.askToClear()
+  expectEqual("all go with an error", pcall(game.clearBox.press, "Delete"), false)
+  expectEqual("nothing is saved after an error", #entries, 0)
+  expectEqual("the window after an error", game.top(), EMPTY_TOP)
 end
 
 do -- the place in the list
@@ -1386,13 +1557,13 @@ do -- while the player drags it
   game.carryOn(history, 700, 100)
   game.drop(history)
   assert(anchors > 0, "the end of the drag does not hold the corner")
-  expectEqual("dropped after a new level", game.place(), "700 to 1004, 100 to 472")
+  expectEqual("dropped after a new level", game.place(), "700 to 1004, 100 to 498")
   anchors = 0
   game.setScale(1)
   assert(anchors > 0, "nothing holds the corner after the drag")
   game.close()
   game.press("History")
-  expectEqual("dropped after a new level and opened again", game.place(), "700 to 1004, 100 to 472")
+  expectEqual("dropped after a new level and opened again", game.place(), "700 to 1004, 100 to 498")
 
   anchors = 0
   game.startDrag(history, 300, 50)
@@ -1402,12 +1573,12 @@ do -- while the player drags it
   expectEqual("closed in the middle of a drag, open", game.isOpen(), false)
   expectEqual("closed in the middle of a drag, moving", history.isMoving, false)
   game.press("History")
-  expectEqual("closed in the middle of a drag and opened again", game.place(), "300 to 604, 50 to 422")
+  expectEqual("closed in the middle of a drag and opened again", game.place(), "300 to 604, 50 to 448")
 end
 
 -- The place on the screen
 
-local XP_TRACKER, BESIDE_IT = "308 to 560, 217.5 to 550.5", "568 to 872, 217.5 to 589.5"
+local XP_TRACKER, BESIDE_IT = "308 to 560, 217.5 to 550.5", "568 to 872, 217.5 to 615.5"
 
 do
   local game = open(savedEntries())
@@ -1419,16 +1590,16 @@ do
   game.close()
   game.drag(tracker, 1000, 100)
   game.press("History")
-  expectEqual("left of a tracker on the right", game.place(), "688 to 992, 100 to 472")
+  expectEqual("left of a tracker on the right", game.place(), "688 to 992, 100 to 498")
   game.drag(tracker, 100, 300)
-  expectEqual("the history does not follow the tracker", game.place(), "688 to 992, 100 to 472")
+  expectEqual("the history does not follow the tracker", game.place(), "688 to 992, 100 to 498")
 end
 
 do -- a bag that leaves no room beside the tracker: the history lies over that and ends 8 before the bag
   local game = newGame(savedEntries())
   game.openBag(800, 1315, 382, 440)
   game.press("History")
-  expectEqual("no room, XP history", game.place(), "488 to 792, 217.5 to 589.5")
+  expectEqual("no room, XP history", game.place(), "488 to 792, 217.5 to 615.5")
   expectEqual("no room, on top", game.raised, game.GoblinHubXPHistory)
 end
 
@@ -1438,18 +1609,18 @@ do -- "Dragged", also after a reload
   expectEqual("moved after a drag", game.hasMovedWindow(), true)
   game.close()
   game.press("History")
-  expectEqual("dragged and opened again", game.place(), "700 to 1004, 100 to 472")
+  expectEqual("dragged and opened again", game.place(), "700 to 1004, 100 to 498")
   game = open(savedEntries(), { places = { GoblinHubXPHistory = { 700, SCREEN_HEIGHT - 100 } } })
-  expectEqual("dragged and opened after a reload", game.place(), "700 to 1004, 100 to 472")
+  expectEqual("dragged and opened after a reload", game.place(), "700 to 1004, 100 to 498")
   game.setScale(2)
-  expectEqual("the corner stays at 200%", game.place():match("^700 to %d+, 100 to 638$"), game.place())
+  expectEqual("the corner stays at 200%", game.place():match("^700 to %d+, 100 to 674$"), game.place())
   game.resetPlaces()
   expectEqual("moved after Reset Position", game.hasMovedWindow(), false)
 end
 
 -- Reset Position. Each case says where both windows then stand, first the tracker, which the second case has closed.
 for name, places in pairs({
-  ["both open"] = { XP_TRACKER, BESIDE_IT }, ["the tracker closed"] = { nil, "16 to 320, 198 to 570" },
+  ["both open"] = { XP_TRACKER, BESIDE_IT }, ["the tracker closed"] = { nil, "16 to 320, 185 to 583" },
 }) do
   local game = open(savedEntries())
   local frames = { "GoblinHubXPTracker", "GoblinHubXPHistory" }
@@ -1479,7 +1650,7 @@ do
   game.drag(game.GoblinHubXPHistory, 300, 20)
   game.resetPlaces()
   for name, place in pairs({
-    GoblinHubXPTracker = "808 to 1060, 217.5 to 550.5", GoblinHubXPHistory = "1061 to 1365, 217.5 to 589.5",
+    GoblinHubXPTracker = "808 to 1060, 217.5 to 550.5", GoblinHubXPHistory = "1061 to 1365, 217.5 to 615.5",
   }) do
     expectEqual("never dragged beside a wide bag, " .. name, fresh.place(fresh[name]), place)
     expectEqual("reset beside a wide bag, " .. name, game.place(game[name]), place)

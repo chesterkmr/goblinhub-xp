@@ -73,6 +73,58 @@ function standIns.checkGround(game, created, names)
   end
 end
 
+-- The button of a history that deletes all of its sessions, and the box that asks before. Adds to game:
+--   clearButton, clearBox
+--   askToClear(): the player clicks on the button
+--   clear(): and then on Delete
+--   expectClearButton(name, hasSessions, scale): it stands at the lower left, its left edge in line with the rows, 4
+--     below the lower line of the list and 14 above the edge of the window. It is there only with a session, and its
+--     room always. scale: the Text Size
+-- created: from newFrames. history: the window. boxes: from newHistoryGlobals
+function standIns.addClearing(game, created, history, boxes)
+  for _, object in ipairs(created) do
+    if object.parent == history.content and object.template == "UIPanelButtonTemplate" then
+      assert(not game.clearButton, "the history has a second button")
+      game.clearButton = object
+    end
+  end
+  local button, box = game.clearButton, boxes.GOBLINHUBXP_DELETE_ALL_SESSIONS
+  game.clearBox = box
+  function game.askToClear()
+    assert(button:IsVisible() and not button.isDisabled, "the history cannot be cleared")
+    button.scripts.OnMouseDown(button, "LeftButton")
+    button.scripts.OnMouseUp(button, "LeftButton")
+    button.scripts.OnClick(button, "LeftButton", false)
+  end
+  function game.clear()
+    game.askToClear()
+    box.press("Delete")
+  end
+  function game.expectClearButton(name, hasSessions, scale)
+    for what, pair in pairs({
+      left = { button:GetLeft(), history:GetLeft() + 18 },
+      top = { button:GetTop(), history.lowerLine:GetBottom() - 4 },
+      bottom = { button:GetBottom(), history:GetBottom() + 14 },
+      height = { button:GetTop() - button:GetBottom(), math.max(22, 12 * scale + 8) },
+    }) do
+      assert(math.abs(pair[1] - pair[2]) < 1e-6, ("%s, %s of the button: %g, expected %g"):format(name, what, pair[1],
+        pair[2]))
+    end
+    assert(button:GetRight() <= history:GetRight() - 14, name .. ": the button ends outside")
+    assert(button.text == "Clear History" and not button.isDisabled, name .. ": another button")
+    assert(button:IsVisible() == hasSessions, name .. ": the button is there, or it is missing")
+  end
+end
+
+-- Everything that an addon has saved but its history, in words. account, character: its two saved tables
+function standIns.describeOthers(account, character)
+  local others = {}
+  for key, value in pairs(account) do
+    if key ~= "history" then others[key] = value end
+  end
+  return standIns.describe({ others, character })
+end
+
 -- The small form of a tracker
 
 local PLAY, PAUSE = "Interface\\Buttons\\UI-SpellbookIcon-NextPage-", "Interface\\TimeManager\\PauseButton"
@@ -923,7 +975,8 @@ function standIns.newHistoryGlobals(createFrame, game)
   -- the list on the screen at once: Blizzard_SharedXML/DataProvider.lua:14-107, ScrollBoxListView.lua:333-351. Of what
   -- else changes in the table behind it, which GetCollection returns, the list hears nothing until then.
   local function newProvider(entries)
-    local provider = { entries = { unpack(entries) } }
+    local provider = { entries = {} }
+    for index, entry in ipairs(entries) do provider.entries[index] = entry end -- a list can be too long for unpack
     function provider:GetSize() return #self.entries end
     function provider:GetCollection() return self.entries end
     function provider:InsertAtIndex(entry, index)
@@ -938,6 +991,11 @@ function standIns.newHistoryGlobals(createFrame, game)
   local questionGlobals, boxes = standIns.newQuestions()
   local globals = {
     pcall = pcall, unpack = unpack, -- for the ground of a window
+    BreakUpLargeNumbers = function(number)
+      assert(number == math.floor(number), "a number with fractions")
+      local text = ("%d"):format(number):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+      return text
+    end,
     DELETE = "Delete", CANCEL = "Cancel",
     CreateScrollBoxListLinearView = newView,
     ScrollUtil = { InitScrollBoxListWithScrollBar = initList },

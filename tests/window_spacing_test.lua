@@ -394,6 +394,14 @@ local function playHistory(game, language)
       newEntry(12345, "Al", FAR, nil, OPEN), newEntry(888888, "Grimhollow", FAR, nil, DUNGEON),
     } },
   }
+  local five, twelve = {}, {}
+  for index = 1, 12 do
+    twelve[index] = newEntry(12345, "Thornwick", index % 2 == 0 and FAR or NEAR_60, nil,
+      index % 3 == 0 and DUNGEON or OPEN)
+    five[index] = index <= 5 and twelve[index] or nil
+  end
+  table.insert(lists, { "five sessions", five })
+  table.insert(lists, { "twelve sessions", twelve })
   local window, name = game.xpHistory, "the XP history"
   local parts, objects
   for _, list in ipairs(lists) do
@@ -405,6 +413,7 @@ local function playHistory(game, language)
     local hasScrollBar = #list[2] > 5
     case.what = list[1]
     measure(game, window, parts, name, hasScrollBar)
+    spacing.expectFoot(window, parts, #list[2])
     for index, row in ipairs(parts.list.getRows()) do
       row.scripts.OnEnter(row)
       case.what = ("%s, pointing at row %d"):format(list[1], index)

@@ -202,7 +202,8 @@ local function newGame(saved, arrival, fields, texts)
     GetMoneyString = function(copper) return copper .. "c" end, COPPER_PER_SILVER = 100, -- for measuring any row
     NORMAL_FONT_COLOR = gold, NineSliceUtil = { UpdateCornerCropping = function() end },
   }
-  for name, value in pairs(standIns.newHistoryGlobals(createFrame, game)) do globals[name] = value end
+  local historyGlobals, _, boxes = standIns.newHistoryGlobals(createFrame, game)
+  for name, value in pairs(historyGlobals) do globals[name] = value end
   for name, value in pairs(standIns.newOptionsGlobals(game, createFrame, uiParent)) do globals[name] = value end
   for name, value in pairs(xpGlobals) do globals[name] = value end
   for name, value in pairs(tooltipGlobals) do globals[name] = value end
@@ -256,6 +257,9 @@ local function newGame(saved, arrival, fields, texts)
     end
     return places
   end
+  standIns.addClearing(game, created, game.GoblinHubXPHistory, boxes)
+  -- Everything that is saved but the history itself
+  function game.saved() return standIns.describeOthers(globals.GoblinHubXPDB, globals.GoblinHubXPCharacterDB) end
   function game.checkGround()
     standIns.checkGround(game, created, { "GoblinHubXPTracker", "GoblinHubXPHistory" })
   end
@@ -3052,6 +3056,116 @@ do
   end
 end
 
+-- The player deletes all sessions of the history at once. That changes nothing else: not the session, not its note, not
+-- a setting and not a place. Only what Reset has just saved goes from the tracker too. Cases: what the player does
+-- before, from a login with an hour in Duskwood.
+do
+  local OLD = { startedAt = 4000, zone = "Westfall", character = "Berta", seconds = 900, kills = 5, quests = 6,
+    other = 7, startLevel = 19, level = 20 }
+  local function lookAtLarge(game)
+    return table.concat({ game.values(), game.words(), game.bar(), game.size(), game.corner() }, "\n")
+  end
+  -- What every form has, and how much was heard and written into the chat
+  local function look(game, form)
+    return table.concat({ form == "small" and game.small() or "", game.size(), game.corner(),
+      tostring(game.hasPauseSign()), standIns.describe(game.places()) }, "\n"), #game.sounds .. " " .. #game.chat
+  end
+  for name, play in pairs({
+    running = function(game) game.press("Resume") end,
+    paused = function() end,
+    saved = function(game) game.press("Reset") end,
+    ["not saved"] = function(game)
+      game.press("Reset")
+      game.press("Start")
+      game.pass(30)
+      game.press("Reset")
+    end,
+    ["at the door of a dungeon"] = function(game)
+      game.press("Resume")
+      arriveAt(SCHOLOMANCE, game)
+    end,
+  }) do
+    for _, form in ipairs({ "large", "small", "closed" }) do
+      local at = (", XP, %s, window %s"):format(name, form)
+      local saved = { character = { session = newSession({ zones = { { name = "Duskwood", seconds = 3600 } } }) },
+        account = { history = { copy(OLD), copy(OLD) }, textSize = "large", minimapButton = false,
+          minimapAngle = 100 } }
+      local game = newGame(saved, "login", { xp = 500 })
+      play(game)
+      if name == "at the door of a dungeon" then
+        expectEqual("the note before" .. at, game.words():match("^[^|]+"), LAST_SAVED .. " ")
+      end
+      game.press("History")
+      game.drag(600, 500, game.GoblinHubXPHistory)
+      local large = lookAtLarge(game)
+      if form == "small" then game.clickArrow("Minimize") elseif form == "closed" then game.close() end
+
+      local others, before, heard = game.saved(), look(game, form)
+      game.askToClear()
+      expectEqual("nothing goes before the answer" .. at, game.xpEntries()[#game.xpEntries()].startedAt, 4000)
+      game.clearBox.press("Delete")
+      expectEqual("the history" .. at, game.xpHistory(), "")
+      expectEqual("what else is saved" .. at, game.saved(), others)
+      local after, heardAfter = look(game, form)
+      expectEqual("sounds and lines in the chat" .. at, heardAfter, heard)
+      if name ~= "saved" then
+        expectEqual("the tracker" .. at, after, before)
+      elseif form == "small" then
+        expectEqual("the small one" .. at, game.told(), NO_SESSION)
+      end
+      if form == "closed" then game.type("") elseif form == "small" then game.clickArrow("Maximize") end
+      if name == "saved" then
+        expectResting("the tracker lets go of it" .. at, game, NO_SESSION)
+      else
+        expectEqual("the large one" .. at, lookAtLarge(game), large)
+      end
+
+      -- What runs goes on, and is saved as always. With nothing running the next session is.
+      if not game.session() then game.press("Start") end
+      if name == "paused" then game.press("Resume") end
+      game.pass(90)
+      game.gain(30)
+      game.press("Reset")
+      local entry = game.xpEntries()[1]
+      expectEqual("how many are saved after that" .. at, #game.xpEntries(), 1)
+      expectEqual("its amount" .. at, entry.kills + entry.quests + entry.other,
+        (name == "running" or name == "paused") and 6030 or 30)
+      game.clear()
+
+      -- Nothing comes back, neither for this character nor for another one.
+      saved = game.leave()
+      expectEqual("after the next login" .. at, newGame(copy(saved)).xpHistory(), "")
+      expectEqual("another character" .. at, newGame({ account = copy(saved.account) }).xpHistory(), "")
+    end
+  end
+end
+
+do -- The same with a damaged file: the question counts what the window shows, and nothing of the rest keeps it.
+  local function newEntry(startedAt, fields)
+    local entry = { startedAt = startedAt, zone = "Westfall", character = "Berta", seconds = 900, kills = 5,
+      quests = 6, other = 7, startLevel = 19, level = 20 }
+    for name, value in pairs(fields or {}) do entry[name] = value end
+    return entry
+  end
+  local saved = { account = { history = {
+    newEntry(4000), newEntry(), [4] = newEntry(3500, { kills = math.huge }), [6] = newEntry(3000),
+    [9] = newEntry(2000, { zones = 5 }), [2.5] = newEntry(1000), odd = newEntry(900),
+  } }, character = { session = newSession() } }
+  local game = newGame(saved, "login", { xp = 500 })
+  game.press("History")
+  game.askToClear()
+  expectEqual("the question with a damaged file", game.clearBox.text:match("^[^\n]+"),
+    ("Delete all %d sessions in your XP history?"):format(select(2, game.xpHistory():gsub("Westfall", ""))))
+  game.clearBox.press("Delete")
+  expectEqual("a damaged file, cleared", game.xpHistory(), "")
+  saved = game.leave()
+  for _ = 1, 2 do
+    game = newGame(saved)
+    expectEqual("a damaged file, cleared, after another login", game.xpHistory(), "")
+    saved = game.leave()
+  end
+end
+
 -- If saving fails, here because the history is damaged while the addon runs, the session is not lost.
 do
   local game = newGame({ character = { session = newSession() } }, "login", { xp = 500 })
@@ -4242,7 +4356,7 @@ for _, tellsHeldEdges in ipairs({ false, true }) do
     expectPlace("placed by " .. name .. ", large again", game, "500 400", "isSmall false")
   end
 
-  -- With the history right below it, the window covers that when it grows. The history is 304 by 372.
+  -- With the history right below it, the window covers that when it grows. The history is 304 by 398.
   game = openAs("large")
   game.press("History")
   game.clickArrow("Minimize")
@@ -4251,7 +4365,7 @@ for _, tellsHeldEdges in ipairs({ false, true }) do
   game.clickArrow("Maximize")
   expectPlace("the upper one grows", game, "100 600")
   expectEqual("the lower one stays" .. at, game.corner(game.GoblinHubXPHistory), "100 " .. 600 - SMALL)
-  expectEqual("height of the lower one" .. at, game.GoblinHubXPHistory.height, 372)
+  expectEqual("height of the lower one" .. at, game.GoblinHubXPHistory.height, 398)
   expectEqual("the upper one is raised" .. at, game.raised, game.GoblinHubXPTracker)
 
   -- Never dragged, in line with the history that stands at the lower edge where the window would open. The next opening
@@ -4259,13 +4373,13 @@ for _, tellsHeldEdges in ipairs({ false, true }) do
   game = openAs("large")
   game.press("History")
   game.close()
-  game.drag(308, 372, game.GoblinHubXPHistory)
+  game.drag(308, 398, game.GoblinHubXPHistory)
   game.type("")
   game.clickArrow("Minimize")
-  expectEqual("in line with one at the lower edge" .. at, game.GoblinHubXPTracker:GetTop(), 372)
+  expectEqual("in line with one at the lower edge" .. at, game.GoblinHubXPTracker:GetTop(), 398)
   game.setScale(2)
   game.clickArrow("Maximize")
-  expectEqual("pushed up beside it" .. at, game.savedWindow(), "isOpen true, isSmall false, top 372")
+  expectEqual("pushed up beside it" .. at, game.savedWindow(), "isOpen true, isSmall false, top 398")
   reopen(game)
   expectEqual("another place" .. at, game.savedWindow(), "isOpen true, isSmall false")
   local corner = game.corner()
@@ -4331,7 +4445,7 @@ end
 -- upper edges in line.
 for names, expected in pairs({
   ["xp history"] = "xp 308 550.5, history 568 550.5", ["xp"] = "xp 308 550.5",
-  ["history"] = "history 16 570", -- alone, because the tracker from which it was opened is closed
+  ["history"] = "history 16 583", -- alone, because the tracker from which it was opened is closed
 }) do
   if names ~= "history" then
     local fresh = newGame()
@@ -4409,6 +4523,14 @@ do -- the history, dragged and closed
   expectForgotten("the history was closed", game)
   game.press("History")
   expectEqual("the history opened after the reset", describeOpen(game), "xp 308 550.5, history 568 550.5")
+end
+
+do -- It stood at the lower edge of the screen when it was 26 lower, without its button. Now it opens above that edge.
+  local game = newGame({ places = { GoblinHubXPHistory = { 300, 372 } } })
+  openInOrder(game, "xp history")
+  expectEqual("the history at the lower edge", game.corner(game.GoblinHubXPHistory), "300 398")
+  expectEqual("nothing of it is below the screen", game.GoblinHubXPHistory:GetBottom(), 0)
+  expectEqual("it still counts as dragged", game.GoblinHubXPHistory:IsUserPlaced(), true)
 end
 
 -- The ground of both windows, which no form, no Text Size, no amount and no closing touches again. If a later client
