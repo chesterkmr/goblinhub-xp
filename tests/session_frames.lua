@@ -817,6 +817,9 @@ function standIns.newHistoryGlobals(createFrame, game)
   -- entry, wherever that stands now: ScrollBoxListView.lua:692-768 in the same folder.
   -- For the tests it has scroll, getRows and takeCost.
   local function initList(list, scrollBar, view)
+    -- How many rows are in sight in the list of a window. One that hangs at a window has as many as it needs, and there
+    -- one notch of the mouse wheel moves one row, which is twice the step: ScrollController.lua:73-93, 152.
+    local isInWindow = list.parent.parent.template == "DefaultPanelFlatTemplate"
     local visibleRows = list.parent.parent == game.GoblinHubXPLoot and 10 or 5
     list.scrollBar = scrollBar
     local provider, share = { entries = {} }, 0
@@ -869,8 +872,9 @@ function standIns.newHistoryGlobals(createFrame, game)
         release({})
         return new
       end
-      assert(list.height == visibleRows * view.rowHeight, "the list is not five rows high, or ten for the loot")
-      assert(view.step == view.rowHeight, "the mouse wheel goes by another row height")
+      assert(not isInWindow and list.height % view.rowHeight == 0 or list.height == visibleRows * view.rowHeight,
+        "the list is not five rows high, or ten for the loot")
+      assert(view.step == view.rowHeight / (isInWindow and 1 or 2), "the mouse wheel goes by another row height")
       local distance = getDistance()
       local first = 1 + math.floor(distance / view.rowHeight)
       local last = math.min(#entries, math.ceil((distance + list.height) / view.rowHeight))

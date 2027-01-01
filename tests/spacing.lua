@@ -32,6 +32,7 @@ local NEAR = {
   ["clear thinLine"] = 4, ["clear note"] = 21,
   ["bar inBar"] = -math.huge, -- this word lies on the bar
   ["bar piece"] = -math.huge, ["inBar piece"] = -math.huge, -- and on its pieces
+  ["head headSum"] = 6, -- from a sum on top of the list at a piece to the head of its column, which stands below it
 }
 -- by their kinds, if both stand in one line:
 local BESIDE = {
@@ -42,10 +43,16 @@ local BESIDE = {
   ["value value"] = 16, ["head head"] = 16,
   -- "3 new" above the list: from its arrow to its text, and to the first head as from a name to its value
   ["arrow newWord"] = 5, ["head newWord"] = 12,
+  -- On top of the list at a piece of a bar: from its plate to the name, from the share to the first sum, and to the
+  -- second one
+  ["plate rarity"] = 6, ["headSum share"] = 16, ["headSum headSum"] = 16,
 }
 -- the same, but times the Text Size: from the word "Auction" to its sum in the line below the number, from a sum to
--- "per hour", and in the list of loot from a name to its count
-local BESIDE_TIMES_SIZE = { ["secondSum secondWord"] = 6, ["perHour wordsSum"] = 6, ["count listName"] = 4 }
+-- "per hour", in the list of loot from a name to its count, and on top of the list at a piece from its name to the
+-- share
+local BESIDE_TIMES_SIZE = {
+  ["secondSum secondWord"] = 6, ["perHour wordsSum"] = 6, ["count listName"] = 4, ["rarity share"] = 8,
+}
 local SCALES = { small = 0.8571, medium = 1, large = 1.1429, extraLarge = 1.4286, huge = 1.7143, gigantic = 2 }
 spacing.SCALES = SCALES -- by the word for each Text Size
 -- and in two lines, one above the other:
@@ -446,16 +453,28 @@ function spacing.expectFoot(window, parts, count)
   assert(button:IsVisible() == (count > 0), "the button, and how many sessions there are: " .. count)
 end
 
+-- Whether the object belongs to something that only hangs at the window, such as the list at a piece of the bar. That
+-- is measured for itself.
+local function hangsAt(object, window)
+  while object ~= window do
+    if object.template == "TooltipBackdropTemplate" then return true end
+    object = object.parent
+  end
+  return false
+end
+
 -- Stops at everything in the window that can be seen and is not among its parts.
 function spacing.expectAllKnown(game, window, parts)
-  for _, object in ipairs(spacing.findAll(game, function(object) return isIn(object, window) end)) do
+  for _, object in ipairs(spacing.findAll(game, function(object)
+    return isIn(object, window) and not hangsAt(object, window)
+  end)) do
     local hasPicture = object.file or object.atlas or object.color or object.font or object.frameType == "Button"
     -- What covers another part is its background or its border. But the line of a list is no background.
     local isInLine = object.parent.covers and rawget(object.parent.covers, "parts") == object.parent
     local isPartOfOther = object.covers or object.parent.covers and not isInLine or rawget(object.parent, "template")
       or isIn(object, window.barBox) and not object.font
     assert(not hasPicture or isPartOfOther or parts.known[object] or object.font and not object.text,
-      ("a part of %s is not measured here: %s"):format(window.title.text,
+      ("a part of %s is not measured here: %s"):format(window.title and window.title.text or "the list at a piece",
         tostring(object.text or object.file or object.atlas or object.color or object.frameType)))
   end
 end
@@ -610,7 +629,8 @@ local arrows = {
 local seen = {}
 
 -- Compares each two parts of the window as it is now.
--- parts: what describeTracker, describeHistory or describeLoot has returned
+-- parts: what describeTracker, describeHistory or describeLoot has returned. Its field leftMargin is how far from the
+-- left edge the content begins, 18 if left out.
 -- hasScrollBar: whether the list has more rows than room
 function spacing.measure(game, window, parts, name, hasScrollBar)
   spacing.caseCount = spacing.caseCount + 1
@@ -635,7 +655,7 @@ function spacing.measure(game, window, parts, name, hasScrollBar)
     end
   end
 
-  local left, right = 18, window.width - parts.rightMargin
+  local left, right = parts.leftMargin or 18, window.width - parts.rightMargin
   local middle, amountEnd = (left + right) / 2, window.width - (parts.amountMargin or parts.rightMargin)
   for index = 1, count do
     local part = seen[index]
