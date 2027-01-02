@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.3-alpha
+
+Fixed: the history showed your sessions left of the middle while there were five or fewer. They're centered now.
+
+Coming from an older version, `/reload` is enough.
+
+[How to install](https://github.com/chesterkmr/goblinhub-xp#install), and where to [report a problem](https://github.com/chesterkmr/goblinhub-xp#report-a-problem).
+
 ## v0.1.2-alpha
 
 After Reset, the tracker now shows what you've just saved: your XP per hour, and the amounts grayed out. The small window has a Reset button too, and you can clear your whole history at once.
@@ -13,8 +21,6 @@ After Reset, the tracker now shows what you've just saved: your XP per hour, and
 - Both windows are darker, so the chat behind them hardly shows through.
 
 Coming from v0.1.1-alpha, `/reload` is enough.
-
-[How to install](https://github.com/chesterkmr/goblinhub-xp#install), and where to [report a problem](https://github.com/chesterkmr/goblinhub-xp#report-a-problem).
 
 ## v0.1.1-alpha
 
