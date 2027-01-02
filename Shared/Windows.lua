@@ -315,9 +315,10 @@ end
 -- Places the list between its two lines.
 -- rowWidth: of what stands in a row. rowHeight: without fractions, because the list rounds its own height. rowCount:
 -- how many rows are in sight. top: of the upper line, from the upper edge of the content
+-- right: how far right of its place beside the scroll bar the list stands, 0 if left out
 -- Sets the field listEnd, where the list ends, from there too: for what stands in the place of the rows.
 -- Returns where the lower line ends.
-function ns.layOutList(window, rowWidth, rowHeight, rowCount, top)
+function ns.layOutList(window, rowWidth, rowHeight, rowCount, top, right)
   local content, list = window.content, window.list
   local width, listHeight = rowWidth + sizes.ROOM_AFTER_ROW, rowCount * rowHeight
   window.upperLine:SetSize(width, THIN_LINE_HEIGHT)
@@ -326,7 +327,7 @@ function ns.layOutList(window, rowWidth, rowHeight, rowCount, top)
   window.view:SetElementExtent(rowHeight)
   window.view:SetPanExtent(rowHeight) -- the view would keep the step of the first Text Size it has seen
   list:SetSize(rowWidth + 2 * sizes.ROW_OVERHANG, listHeight)
-  list:SetPoint("TOPLEFT", content, "TOPLEFT", -sizes.ROW_OVERHANG, -top)
+  list:SetPoint("TOPLEFT", content, "TOPLEFT", (right or 0) - sizes.ROW_OVERHANG, -top)
   top = top + listHeight
   window.listEnd = top
   window.lowerLine:SetSize(width, THIN_LINE_HEIGHT)

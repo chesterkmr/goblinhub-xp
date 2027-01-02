@@ -281,9 +281,10 @@ function ns.createHistory(kind)
   local bestZone = ns.createZone(content)
   local bestFacts = facts.create(content)
 
-  -- In the empty place of the last row. It grows upwards.
+  -- In the empty place of the last row. It grows upwards. It hangs on the lower line, which is in the middle of the
+  -- window also while the list is not.
   local leftOut = content:CreateFontString(nil, "ARTWORK", "GoblinHubXPFontHighlightSmall")
-  leftOut:SetPoint("BOTTOM", list, "BOTTOM", sizes.LIST_TO_MIDDLE, GAP_BESIDE_LEFT_OUT)
+  leftOut:SetPoint("BOTTOM", window.lowerLine, "TOP", 0, GAP_BESIDE_LEFT_OUT)
   leftOut:SetText(ns.LEFT_OUT)
 
   -- In the places of zone and facts on top, while there is only one entry.
@@ -581,7 +582,8 @@ function ns.createHistory(kind)
   -- Stacks everything from the title bar down and gives the window its size. The number has its text by then.
   -- Returns where the middle of the zone on top belongs, from the left and from the top of the content, and where the
   -- facts end. Where the zone begins depends on the best entry.
-  local function layOut()
+  -- hasScrollBar: whether the list gets more entries than it has rows
+  local function layOut(hasScrollBar)
     local width = rowWidth + sizes.ROOM_AFTER_ROW
     local numberHeight = ns.getNumberHeight()
     local zoneHeight = ns.scale(sizes.ZONE_TEXT) + sizes.LINE_PADDING
@@ -602,7 +604,10 @@ function ns.createHistory(kind)
     top = top + sizes.GAP_ABOVE_LIST
 
     leftOut:SetWidth(sentenceWidth)
-    top = ns.layOutList(window, rowWidth, heights.row, VISIBLE_ROWS, top) + GAP_ABOVE_BUTTON
+    -- The room for the scroll bar is always kept in the window's width. While the bar is not there, the list would
+    -- look pushed to the left, so it stands in the middle then.
+    local listRight = hasScrollBar and 0 or sizes.LIST_TO_MIDDLE
+    top = ns.layOutList(window, rowWidth, heights.row, VISIBLE_ROWS, top, listRight) + GAP_ABOVE_BUTTON
     clearButton:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -top)
     ns.fitListWindow(window, rowWidth, top + ns.getButtonHeight())
     return width / 2, zoneMiddle, factsEnd
@@ -655,7 +660,7 @@ function ns.createHistory(kind)
     measure(entries, title, upperText, nothingCompared and nothingCompared.line or lowerText)
     number:SetShown(best ~= nil)
     number:SetText(best and kind.formatRate(bestRate) or "")
-    local zoneCenter, zoneMiddle, factsEnd = layOut()
+    local zoneCenter, zoneMiddle, factsEnd = layOut(#entries > VISIBLE_ROWS)
     -- What the client does with new anchors while it moves the window is not known. The end of a drag sets them.
     if not window.isBeingDragged then
       ns.holdOnScreen(window)

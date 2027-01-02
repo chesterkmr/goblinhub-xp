@@ -83,9 +83,9 @@ end
 --   clearButton, clearBox
 --   askToClear(): the player clicks on the button
 --   clear(): and then on Delete
---   expectClearButton(name, hasSessions, scale): it stands at the lower left, its left edge in line with the rows, 4
---     below the lower line of the list and 14 above the edge of the window. It is there only with a session, and its
---     room always. scale: the Text Size
+--   expectClearButton(name, hasSessions, scale): it stands at the lower left, its left edge at the left end of the
+--     content, 4 below the lower line of the list and 14 above the edge of the window. It is there only with a session,
+--     and its room always. scale: the Text Size
 -- created: from newFrames. history: the window. boxes: from newHistoryGlobals
 function standIns.addClearing(game, created, history, boxes)
   for _, object in ipairs(created) do

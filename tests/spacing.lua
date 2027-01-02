@@ -430,6 +430,10 @@ function spacing.describeHistory(game, window)
     parts.add(text, "note", name, nil, { isCentered = true })
   end
   parts.rightMargin, parts.amountMargin = 12, 30 -- the scroll bar stands behind the amounts
+  -- Without one the list stands in the middle, as the number does, and the amounts end further right.
+  parts.plainAmountMargin = 21
+  -- How far the list stands from the left and from the right edge of the window, beside its scroll bar and without one
+  parts.roomBesideBar, parts.roomWithoutBar = { 12, 24 }, { 21, 15 }
   return parts
 end
 
@@ -650,7 +654,8 @@ local seen = {}
 
 -- Compares each two parts of the window as it is now.
 -- parts: what describeTracker, describeHistory or describeLoot has returned. Its field leftMargin is how far from the
--- left edge the content begins, 18 if left out.
+-- left edge the content begins, 18 if left out. Its fields roomBesideBar and roomWithoutBar, both or none, are how much
+-- room the list has to have left and right of it.
 -- hasScrollBar: whether the list has more rows than room
 function spacing.measure(game, window, parts, name, hasScrollBar)
   spacing.caseCount = spacing.caseCount + 1
@@ -676,7 +681,14 @@ function spacing.measure(game, window, parts, name, hasScrollBar)
   end
 
   local left, right = parts.leftMargin or 18, window.width - parts.rightMargin
-  local middle, amountEnd = (left + right) / 2, window.width - (parts.amountMargin or parts.rightMargin)
+  local amountMargin = not hasScrollBar and parts.plainAmountMargin or parts.amountMargin or parts.rightMargin
+  local middle, amountEnd = (left + right) / 2, window.width - amountMargin
+  local room = hasScrollBar and parts.roomBesideBar or parts.roomWithoutBar
+  if room then
+    local list = locate(game, window, parts.list)
+    expectFree(name .. ": the room left of the list", -math.abs(list.left - room[1]), 0)
+    expectFree(name .. ": the room right of the list", -math.abs(window.width - list.right - room[2]), 0)
+  end
   for index = 1, count do
     local part = seen[index]
     if part.isText and part.kind ~= "title" then

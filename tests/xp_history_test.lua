@@ -12,6 +12,9 @@ local toc = standIns.readToc()
 local SCREEN_WIDTH, SCREEN_HEIGHT = 1365, 768
 local SIZE = "304 398" -- of the window. Like all sizes and texts here it is written out and never read from the addon.
 local EDGES = 48 -- of its width, what is not a row
+-- How far the list stands from the left and from the right edge of the window. With more sessions than rows it leaves
+-- the room on the right to the scroll bar, and without one it stands in the middle, as number and title do.
+local BESIDE_BAR, IN_MIDDLE = "12 24", "21 15"
 local TITLE_EDGES = 30 + 24 -- of its width, what its template leaves beside the title. SessionWindow.lua: TITLE_LEFT
 local LETTER_WIDTH = 0.5 -- of the height of the font
 
@@ -411,6 +414,9 @@ local function newGame(entries, options)
   function game.isOpen() return window:IsVisible() end
   function game.listens() return window.events.PLAYER_LEVEL_CHANGED or false end
   function game.size() return window.width .. " " .. window.height end
+  function game.listRoom()
+    return ("%g %g"):format(list:GetLeft() - window:GetLeft(), window:GetRight() - list:GetRight())
+  end
 
   -- The edges, counted from the upper left corner of the screen. frame: the XP history if left out.
   function game.place(frame)
@@ -450,6 +456,8 @@ local function newGame(entries, options)
 
     expectOrder("title", window.title:GetUnboundedStringWidthForText(window.title.text), window.width - TITLE_EDGES)
     game.expectClearButton(name, #list.getRows() > 0, game.scale)
+    local _, _, entryCount = list.takeCost()
+    expectEqual(name .. ", the room beside the list", game.listRoom(), entryCount > 5 and BESIDE_BAR or IN_MIDDLE)
     local innerLeft, innerRight = window:GetLeft() + 18, window:GetRight() - 12
     for what, text in pairs({ number = window.number, ["first line"] = upperNote, ["second line"] = lowerNote,
       words = window.words.first, ["the sentence below them"] = window.words.sentence }) do
@@ -821,6 +829,32 @@ do
   game.press("Reset")
   expectEqual("the fifth session, what is left out", game.leftOut(), "")
   expectEqual("the fifth session, size", game.size(), SIZE)
+end
+
+-- Whatever brings the number of sessions past the rows or back, a new level and another Text Size, also while the
+-- window is open
+
+do
+  local game = open(repeated(5, 21, "Westfall", 3600, "Anna", 7000, 23, 23))
+  local function expectRoom(name, room)
+    expectEqual("the room beside the list, " .. name, game.listRoom(), room)
+    game.expectFit(name)
+  end
+  expectRoom("five sessions", IN_MIDDLE)
+  game.press("Reset")
+  expectRoom("a sixth is saved", BESIDE_BAR)
+  game.reachLevel(24)
+  expectRoom("six sessions and a new level", BESIDE_BAR)
+  game.scroll(1)
+  game.askToDelete(2)
+  game.box.press("Delete")
+  expectRoom("one of six is deleted", IN_MIDDLE)
+  game.reachLevel(25)
+  expectRoom("five sessions and a new level", IN_MIDDLE)
+  game.setScale(2)
+  expectRoom("five sessions, 200%", IN_MIDDLE)
+  game.clear()
+  expectRoom("cleared", IN_MIDDLE)
 end
 
 -- Pointing at a row
